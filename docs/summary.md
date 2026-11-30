@@ -249,6 +249,11 @@ list, and the arguments after it are rejected as "unrecognized arguments"
 | `log_file` | optional per-step log path |
 | `step`, `script_file`, `_<name>_dir` | set automatically |
 
+`shell`, `execute_cmd`, `tmp_dir` and `log_file` must be strings, and so must
+the variables a step lists in `input` and `output`; anything else is an error
+naming the variable. Using an undefined variable, or a step without a `*_step`
+definition or without a `script`, is an error naming the variable or step.
+
 Everything else (`step_partition`, `step_cores`, `step_memory_gb`, `step_time`, `target_label`,
 `log_label`, `sample`, `out_dir`, …) is pure convention of the pipeline YAMLs.
 

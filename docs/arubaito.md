@@ -82,7 +82,9 @@ bam_file: '{out_dir}/{sample}.bam'
   definition (`a: '{b}'`, `b: '{a}'`).
 * arubaito only substitutes text. Shell syntax in values, like
   `$(awk ...)` or `$[1 + 2]`, is evaluated by bash when the script runs.
-* Numbers and booleans are inserted as text (`True`, `4`).
+* Numbers and booleans are inserted as text (`True`, `4`). The variables named
+  in a step's `input` and `output`, and `shell`, `execute_cmd`, `tmp_dir` and
+  `log_file`, must themselves be strings.
 
 ### Where variables come from
 

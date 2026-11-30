@@ -114,10 +114,24 @@ def cfg_bool(cfg, name, default=False):
         raise ConfigurationError(f"{name} must be True or False, not '{value}'")
     return value
 
-# Function to expand configuration settings
-def expand(value, cfg=CFG):
+# Return the value of variable name, which must be defined
+def cfg_get(cfg, name):
+    try:
+        return cfg[name]
+    except KeyError:
+        raise ConfigurationError(f"variable '{name}' is not defined") from None
+
+# Return the expanded value of variable name, which must be defined and a string
+def expand_var(cfg, name):
+    value = cfg_get(cfg, name)
     if not isinstance(value, str):
-        raise KeyError(f"expected a string but found {value}")
+        raise ConfigurationError(f"variable '{name}' must be a string, but is {value!r}")
+    return expand(value, cfg)
+
+# Function to expand configuration settings
+def expand(value, cfg):
+    if not isinstance(value, str):
+        raise ConfigurationError(f"expected a string but found {value!r}")
     
     # format_map() uses {{ and }} to represent literal { and }, i.e.
     # double-curly braces are replaced by single braces. This works fine
@@ -249,7 +263,7 @@ def execute_job(job):
     job_cfg = ChainMap(CFG_CMDLINE, job, CFG)
 
     # Create temporary directory for job
-    tmp_dir_cfg = expand(job_cfg["tmp_dir"], job_cfg)
+    tmp_dir_cfg = expand_var(job_cfg, "tmp_dir")
     tmp_dir_base = os.path.dirname(tmp_dir_cfg)
     tmp_dir_prefix = os.path.basename(tmp_dir_cfg)
     os.makedirs(tmp_dir_base, exist_ok=True)
@@ -264,12 +278,14 @@ def execute_job(job):
     
     # Execute steps
     try:
-        for step_name in job_cfg["steps"]:
+        for step_name in cfg_get(job_cfg, "steps"):
             # Within each step, we search for configuration keys first within the
             # step's 'cfg' entry and then at the configuration root. Configuration
             # updates are emphemeral, i.e. lost once the step is completed. This
             # is achieved by putting an empty dictionary which received all updates
             # as the first entry of the dictionary chain we use for lookups and updates
+            if f"{step_name}_step" not in job_cfg:
+                raise ConfigurationError(f"step '{step_name}' is not defined (no variable '{step_name}_step')")
             step = job_cfg[f"{step_name}_step"]
             if not isinstance(step, dict):
                 raise ConfigurationError(f"step {step_name} is not properly defined")
@@ -285,17 +301,19 @@ def execute_job(job):
             # Get upper-case step name, input and output files, and step script
             input_names = step["input"] if "input" in step else []
             output_names = step["output"] if "output" in step else []
+            if "script" not in step:
+                raise ConfigurationError(f"step '{step_name}' has no 'script'")
             script = step["script"]
             
             # Get expanded input and output file names
             # NOTE: Expansion takes place in the *job* context, since the names
             # are supposed to agree between different steps
-            input_files = [expand(job_cfg[f], job_cfg) for f in input_names]
-            output_files = [expand(job_cfg[f], job_cfg) for f in output_names]
+            input_files = [expand_var(job_cfg, f) for f in input_names]
+            output_files = [expand_var(job_cfg, f) for f in output_names]
             
             # Determine name of log file (if any)
             if "log_file" in step_cfg:
-                log_file = expand(step_cfg["log_file"], step_cfg)
+                log_file = expand_var(step_cfg, "log_file")
             else:
                 log_file = None
             
@@ -359,7 +377,7 @@ def execute_job(job):
                 # reason is again that the expansion must agree between steps. For the temp file
                 # we could in principle allow step-specific overrides, but then the name of the
                 # temp file would depend on the step which created it, which seems silly.
-                input_file = expand(job_cfg[input_name], job_cfg)
+                input_file = expand_var(job_cfg, input_name)
                 # Skip inputs which expand to an empty string
                 if input_file == "":
                     step_cfg[input_name] = ""
@@ -402,7 +420,7 @@ def execute_job(job):
 
             # Generate temp file names for output files
             for output_name in output_names:
-                output_file = expand(job_cfg[output_name], job_cfg)
+                output_file = expand_var(job_cfg, output_name)
                 # Skip outputs which expand to an empty string
                 if output_file == "":
                     step_cfg[output_name] = ""
@@ -443,9 +461,10 @@ def execute_job(job):
             subprocess_failed = None
             try:
                 # Create script file
+                shell = expand_var(step_cfg, "shell")
                 (fd, step_cfg["script_file"]) = tempfile.mkstemp(dir=tmp_dir)
                 with os.fdopen(fd, "w") as f:
-                    f.write("#!{shell}\n".format_map(step_cfg))
+                    f.write(f"#!{shell}\n")
                     f.write(expand(script, step_cfg))
                 os.chmod(step_cfg["script_file"], 0o755)
                 # Echo script for debugging purposes
@@ -457,14 +476,14 @@ def execute_job(job):
                             print(f"    | {l}", file=step_stdout)
                 
                 # Run script
-                execute_cmd = expand(step_cfg["execute_cmd"], step_cfg)
+                execute_cmd = expand_var(step_cfg, "execute_cmd")
                 if ARGS.verbose:
                     print(f"    executor: {execute_cmd}", file=step_stdout)
                     if not ARGS.dry:
                         print(f"    running step ...", file=step_stdout)
                 if not ARGS.dry:
                     try:
-                        subprocess.run(execute_cmd, shell=True, executable=step_cfg["shell"],
+                        subprocess.run(execute_cmd, shell=True, executable=shell,
                                        stdout=step_stdout, stderr=step_stdout, check=True)
                     except Exception as e:
                         # If we're supposed to keep outputs of failed targets we musn't raise here
@@ -482,7 +501,7 @@ def execute_job(job):
             
             # Copy output files from tmp_dir
             for output_name in output_names:
-                output_file = expand(job_cfg[output_name], job_cfg)
+                output_file = expand_var(job_cfg, output_name)
                 # Skip outputs which expand to an empty string
                 if output_file == "":
                     continue
@@ -617,10 +636,7 @@ def main():
                 if not ARGS.quiet:
                     print(f'=== TARGET: {target}')
                 for r in POOL.map(execute_job, [ t['job'] for t in TARGETS[target] ]):
-                    if isinstance(r, KeyError):
-                        print(f'JOB FAILED: Variable {r} is not defined')
-                        error_code = 1
-                    elif isinstance(r, Exception):
+                    if isinstance(r, Exception):
                         print(f'JOB FAILED: {r}')
                         print(type(r))
                         error_code = 1
