@@ -199,6 +199,10 @@ targets:
 * When a job fails, arubaito reports the step that failed and its log file, e.g.
   `JOB FAILED: step 'map' failed: script exited with status 1 (log: ...)`, and
   continues with the other jobs. The exit status of arubaito is then 1.
+* Ctrl-C stops a run: arubaito starts no further jobs or steps, waits for the
+  running steps to end, and exits with status 130. The running steps receive the
+  Ctrl-C themselves. `srun` only cancels a job on a second Ctrl-C within one
+  second; a single one just reports the state of its tasks.
 
 ## HPC clusters
 

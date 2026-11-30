@@ -243,6 +243,7 @@ list, and the arguments after it are rejected as "unrecognized arguments"
 | `--quiet` / `--no-quiet` | don't echo logs to stdout |
 | `--dry` | print step headers, do not run scripts (still creates tmp/output dirs) |
 | `--catch` / `--no-catch` | continue with other jobs after a failure (default on when targets are given) |
+| Ctrl-C | start no further jobs or steps, wait for running steps (which receive the Ctrl-C themselves; `srun` cancels on the second within one second), exit with 130 |
 | `--keep` | on failure, still copy produced outputs out of `tmp_dir` (with `execute_copy_outputs`), or leave them under their temporary `.in-progress.` name (without) |
 | `--verbose` | log copies, the expanded script and the executor command |
 | `--steps a,b` | override `steps` |

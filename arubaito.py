@@ -9,6 +9,8 @@ import io
 import shutil
 import tempfile
 import concurrent.futures
+import signal
+import threading
 from collections import ChainMap
 
 # Exceptions
@@ -19,6 +21,10 @@ class ConfigurationError(Exception):
     pass
     
 class ExecutionError(Exception):
+    pass
+
+# Raised by jobs that stop because the run was interrupted
+class Interrupted(Exception):
     pass
 
 # Argument handling
@@ -53,6 +59,15 @@ parser.add_argument("settings", nargs="*", metavar="KEY=VALUE",
                     help="override config file settings")
 
 CFG_SEARCHPATH = [ "./", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines") ]
+
+# Set by the SIGINT handler. Running steps receive Ctrl-C from the terminal
+# themselves; arubaito only stops starting new jobs and steps.
+STOP = threading.Event()
+
+def handle_sigint(signum, frame):
+    if not STOP.is_set():
+        STOP.set()
+        print("interrupted, waiting for running steps to finish", file=sys.stderr)
 
 # Set later
 CFG = None
@@ -320,13 +335,20 @@ def execute_job(job):
     def close_log():
         nonlocal log_stream, log_tee
         if log_stream is not None:
-            log_stream.close()
+            try:
+                log_stream.close()
+            except BrokenPipeError:
+                # tee is gone, e.g. killed by Ctrl-C
+                pass
             log_stream = None
         if log_tee is not None:
             log_tee.wait()
             log_tee = None
 
     try:
+        if STOP.is_set():
+            raise Interrupted()
+
         # Create temporary directory for job. Its name starts with tmp_dir, so
         # a tmp_dir without a directory part creates it in the current directory.
         tmp_dir_cfg = expand_var(job_cfg, "tmp_dir")
@@ -340,6 +362,8 @@ def execute_job(job):
         for step_name in cfg_get(job_cfg, "steps"):
             close_log()
             current_step, current_log = None, None
+            if STOP.is_set():
+                raise Interrupted()
             # Within each step, we search for configuration keys first within the
             # step's 'cfg' entry and then at the configuration root. Configuration
             # updates are emphemeral, i.e. lost once the step is completed. This
@@ -663,6 +687,9 @@ def main():
         if ARGS.catch is None:
             ARGS.catch = (len(ARGS.targets) > 0)
 
+        # On Ctrl-C, let running steps end and start no new ones (see STOP)
+        signal.signal(signal.SIGINT, handle_sigint)
+
         # Load config
         CFG = load_config(ARGS.config)
     
@@ -719,12 +746,16 @@ def main():
         if len(ARGS.targets) > 0:
             POOL = concurrent.futures.ThreadPoolExecutor(max_workers=ARGS.jobs)
             for target in ARGS.targets:
+                if STOP.is_set():
+                    break
                 if target not in TARGETS:
                     raise ArgumentError(f"invalid target {target}")
                 if not ARGS.quiet:
                     print(f'=== TARGET: {target}')
                 for r in POOL.map(execute_job, [ t['job'] for t in TARGETS[target] ]):
-                    if isinstance(r, Exception):
+                    if isinstance(r, Interrupted):
+                        error_code = 1
+                    elif isinstance(r, Exception):
                         print(f'JOB FAILED: {r}')
                         error_code = 1
                 if not ARGS.quiet:
@@ -732,10 +763,15 @@ def main():
         else:
             ARGS.catch = False
             execute_job({})
+    except Interrupted:
+        pass
     except Exception as e:
         print(f"ERROR: {e}", file=sys.stderr)
         error_code = 1
 
+    if STOP.is_set():
+        print("interrupted", file=sys.stderr)
+        error_code = 130
     sys.exit(error_code)
 
 if __name__ == "__main__":
