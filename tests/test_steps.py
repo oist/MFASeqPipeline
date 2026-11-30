@@ -16,7 +16,7 @@ from conftest import (MOCK_PIPELINE, check_output, check_record, read_text, run_
 
 def mfa_settings(tmp_path, *extra):
     """Settings needed to run any step of mfa_pipeline (and its variants) locally, with mock tools."""
-    return [f"mfa_pipeline_dir={MOCK_PIPELINE}", f"base_dir={tmp_path}/data", "project=P", "sample=S",
+    return [f"_mfa_pipeline_dir={MOCK_PIPELINE}", f"base_dir={tmp_path}/data", "project=P", "sample=S",
             f"tmp_base_dir={tmp_path}/tmp", "execute_cmd='{script_file}'", "execute_copy_outputs=False",
             "cores=4", *extra]
 

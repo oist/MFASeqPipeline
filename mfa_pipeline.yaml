@@ -170,7 +170,7 @@ mapstats_step:
   override:
     step_cores: 1
   script: |
-    python3 {mfa_pipeline_dir}/steps/mapping_statistics.py "{bam_file}" "{stats_file}"
+    python3 {_mfa_pipeline_dir}/steps/mapping_statistics.py "{bam_file}" "{stats_file}"
 mappability_step:
   input:
     - genome_file
@@ -192,7 +192,7 @@ mappability_step:
       False) PAIRED= ;;
       *) echo "paired_end must be True or False, not '{paired_end}'" >&2; exit 1 ;;
     esac
-    python3 {mfa_pipeline_dir}/steps/mappability.py \
+    python3 {_mfa_pipeline_dir}/steps/mappability.py \
       --genome "{genome_file}" \
       --genome-index "{genome_index_prefix}" \
       $CIRCULAR $PAIRED \
@@ -226,7 +226,7 @@ abundance_step:
     else
       REFERENCE_ARGS=()
     fi
-    python3 {mfa_pipeline_dir}/steps/abundance.py \
+    python3 {_mfa_pipeline_dir}/steps/abundance.py \
       --sample-bam "{bam_file}" \
       --sample-mappability "{mappability_file}" \
       "${{REFERENCE_ARGS[@]}}" \
@@ -251,7 +251,7 @@ velocity_oscillation_step:
   output:
     - velocity_oscillation_file
   script: |
-    Rscript {mfa_pipeline_dir}/steps/fit_velocity_oscillation.R \
+    Rscript {_mfa_pipeline_dir}/steps/fit_velocity_oscillation.R \
       "{genome_name}" "{velocity_oscillation_model}" "{growthrate_perhour}" "{abundance_file}" "{velocity_oscillation_file}" \
       "{step_cores}"
 velogp_step:
@@ -281,7 +281,7 @@ velogp_step:
     else
       VELOGP_ORIGIN_FILE=()
     fi
-    PYTHONPATH="{mfa_pipeline_dir}/steps/velogp" python -m velogp \
+    PYTHONPATH="{_mfa_pipeline_dir}/steps/velogp" python -m velogp \
       --cores "{step_cores}" \
       --genome "{genome_file}" \
       --gff "{gff_file}" \
@@ -323,7 +323,7 @@ velomix_step:
     step_cores: 4
     log_label: '{velomix_suffix}'
   script: |
-    PYTHONPATH="{mfa_pipeline_dir}/steps/velogp" python -m velogp.velomix \
+    PYTHONPATH="{_mfa_pipeline_dir}/steps/velogp" python -m velogp.velomix \
       --stall-sites "{velomix_stall_sites}" \
       --cores "{step_cores}" \
       --out-probabilities "{velomix_probabilities_file}" \

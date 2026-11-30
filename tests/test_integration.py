@@ -28,7 +28,7 @@ def test_paired_end_from_sra_and_refseq(tmp_path, seed, mock_env):
     write_growthrates(d / "P/meta/growthrates.tab", seed, "exp", "0.693")
     (tmp_path / "testproject.yaml").write_text(yaml.safe_dump({
         "use": ["sra_pipeline", "refseq_pipeline", "mfa_pipeline"],
-        "mfa_pipeline_dir": MOCK_PIPELINE,
+        "_mfa_pipeline_dir": MOCK_PIPELINE,
         "base_dir": str(d),
         "project": "P",
         "tmp_base_dir": f"{tmp_path}/tmp",
@@ -147,7 +147,7 @@ def test_single_end_without_reference(tmp_path, seed, mock_env):
     mock_env["MOCK_SRA_LAYOUT"] = "single"
     (tmp_path / "testproject.yaml").write_text(yaml.safe_dump({
         "use": ["sra_se_pipeline2", "mfa_no_reference", "mfa_se_pipeline"],
-        "mfa_pipeline_dir": MOCK_PIPELINE,
+        "_mfa_pipeline_dir": MOCK_PIPELINE,
         "base_dir": str(d),
         "project": "P",
         "tmp_base_dir": f"{tmp_path}/tmp",
@@ -221,7 +221,7 @@ def test_rnaseq(tmp_path, seed, mock_env):
     write_seed(fq / "rna_r2.fastq.gz", seed)
     (tmp_path / "testproject.yaml").write_text(yaml.safe_dump({
         "use": ["rnaseq_pipeline", "mfa_pipeline"],
-        "mfa_pipeline_dir": MOCK_PIPELINE,
+        "_mfa_pipeline_dir": MOCK_PIPELINE,
         "base_dir": str(d),
         "project": "P",
         "tmp_base_dir": f"{tmp_path}/tmp",
@@ -271,7 +271,7 @@ def test_example_dataset(tmp_path, seed, mock_env):
         write_seed(data / f"{sample}.fastq.gz", seed)
 
     r = run_arubaito("example_dataset", "genome", "stationary", "exponential",
-                     f"mfa_pipeline_dir={MOCK_PIPELINE}", f"read_file='{data}/{{sample}}.fastq.gz'",
+                     f"_mfa_pipeline_dir={MOCK_PIPELINE}", f"read_file='{data}/{{sample}}.fastq.gz'",
                      f"meta_dir={meta}", f"out_dir={out}", f"tmp_dir='{tmp_path}/tmp/{{target_label}}-'",
                      f"genome_file={data}/genome.fasta", f"gff_file={data}/genome.gff",
                      env=mock_env, cwd=tmp_path)

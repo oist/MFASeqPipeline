@@ -78,9 +78,9 @@ def load_config(name):
     # Load configuration
     with open(file_path, "r") as cfg_file:
         cfg = yaml.safe_load(cfg_file)
-        # Set <name>_dir to the directory that contains the configuration file,
+        # Set _<name>_dir to the directory that contains the configuration file,
         # this allows pipelines to refer to tools by a relative path
-        cfg[f"{name}_dir"] = file_dir
+        cfg[f"_{name}_dir"] = file_dir
     # Recursively load configurations listed in "use"
     if "use" in cfg:
         base_names = cfg["use"]

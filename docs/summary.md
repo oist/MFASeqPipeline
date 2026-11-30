@@ -28,9 +28,9 @@ arubaito [options] CONFIG [TARGET ...] [KEY=VALUE ...]      # installed with pip
     defined in both `a` and `b` comes from `a`).
   * Shallow means a top-level key is replaced wholesale — e.g. redefining
     `map_step` replaces the whole step, redefining `targets` replaces all targets.
-* For every loaded file `<name>.yaml` the engine sets `<name>_dir` to the search
-  directory where it was found (e.g. `mfa_pipeline_dir`). Pipelines use this to
-  call their helper scripts: `python3 {mfa_pipeline_dir}/steps/abundance.py`. Note that
+* For every loaded file `<name>.yaml` the engine sets `_<name>_dir` to the search
+  directory where it was found (e.g. `_mfa_pipeline_dir`). Pipelines use this to
+  call their helper scripts: `python3 {_mfa_pipeline_dir}/steps/abundance.py`. Note that
   for files found in the current directory this is the relative path `./`.
 
 The engine does not distinguish kinds of YAML files: any file may define
@@ -100,7 +100,7 @@ abundance_step:
     step_cores: 1
     log_label: '.w{windowsize}bp'
   script: |
-    python3 {mfa_pipeline_dir}/steps/abundance.py --sample-bam "{bam_file}" ... --output "{abundance_file}"
+    python3 {_mfa_pipeline_dir}/steps/abundance.py --sample-bam "{bam_file}" ... --output "{abundance_file}"
 ```
 
 * `input` / `output` list **variable names**, not paths. Each is expanded to its
@@ -242,7 +242,7 @@ list, and the arguments after it are rejected as "unrecognized arguments"
 | `tmp_dir` | prefix for the per-job temp directory (rebound to the real dir) |
 | `execute_copy_inputs`, `execute_copy_outputs` | temp-dir staging flags |
 | `log_file` | optional per-step log path |
-| `step`, `script_file`, `<name>_dir` | set automatically |
+| `step`, `script_file`, `_<name>_dir` | set automatically |
 
 Everything else (`step_partition`, `step_cores`, `step_memory_gb`, `step_time`, `target_label`,
 `log_label`, `sample`, `out_dir`, …) is pure convention of the pipeline YAMLs.
@@ -280,7 +280,7 @@ Helper programs live in `steps/` (`abundance.py`, `mappability.py`,
 plus an empty root `__init__.py`). The engine, all `*.yaml` files (including
 `env.yaml`) and everything under `steps/` (including the VeloGP submodule) are
 installed together into `site-packages/mfaseq_pipeline/`, so the engine finds the
-pipelines next to itself and `{<name>_dir}/steps/...` resolves exactly as in a
+pipelines next to itself and `{_<name>_dir}/steps/...` resolves exactly as in a
 checkout. The console script `arubaito` calls `mfaseq_pipeline.arubaito:main`.
 
 * Helper scripts are invoked through their interpreter (`python3 …`, `Rscript …`)

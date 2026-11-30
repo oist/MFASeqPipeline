@@ -55,7 +55,7 @@ mappability_step:
       False) CIRCULAR= ;;
       *) echo "genome_circular must be True or False, not '{genome_circular}'" >&2; exit 1 ;;
     esac
-    python3 {mfa_pipeline_dir}/steps/mappability.py \
+    python3 {_mfa_pipeline_dir}/steps/mappability.py \
       --genome "{genome_file}" \
       --genome-index "{genome_index_prefix}" \
       $CIRCULAR \

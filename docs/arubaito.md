@@ -120,8 +120,8 @@ use:
   `mfa_pipeline`'s.
 * Merging happens at the top level only: redefining `map_step` replaces the
   whole step, and redefining `targets` replaces all targets.
-* For each loaded file `<name>.yaml`, the variable `<name>_dir` holds the directory
-  it was found in, e.g. `mfa_pipeline_dir`.
+* For each loaded file `<name>.yaml`, the variable `_<name>_dir` holds the directory
+  it was found in, e.g. `_mfa_pipeline_dir`.
 
 ## Targets
 
