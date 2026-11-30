@@ -257,6 +257,19 @@ def add_target(tdef, tpath=[], tcfg=None):
     else:
         raise ConfigurationError(f"target '{'/'.join(tpath)}' should be a list or a dictionary but found {type(tdef)}")
 
+# Wrap error e, raised while running step step_name, in an error that names the
+# step, and the step's log file if one was written
+def step_error(step_name, log_file, e):
+    if isinstance(e, subprocess.CalledProcessError):
+        if e.returncode < 0:
+            msg = f"script was killed by signal {-e.returncode}"
+        else:
+            msg = f"script exited with status {e.returncode}"
+    else:
+        msg = str(e)
+    log = f" (log: {log_file})" if log_file is not None else ""
+    return ExecutionError(f"step '{step_name}' failed: {msg}{log}")
+
 # Function to execute all requested steps
 def execute_job(job):
     # Create job-specific config
@@ -272,6 +285,10 @@ def execute_job(job):
     # Keep track for each file whether the newest version is in tmp
     tempfiles = {}
 
+    # The step that is running, and the log file it writes, for error messages
+    current_step = None
+    current_log = None
+
     try:
         # Create temporary directory for job. Its name starts with tmp_dir, so
         # a tmp_dir without a directory part creates it in the current directory.
@@ -284,6 +301,7 @@ def execute_job(job):
 
         # Execute steps
         for step_name in cfg_get(job_cfg, "steps"):
+            current_step, current_log = None, None
             # Within each step, we search for configuration keys first within the
             # step's 'cfg' entry and then at the configuration root. Configuration
             # updates are emphemeral, i.e. lost once the step is completed. This
@@ -293,11 +311,11 @@ def execute_job(job):
                 raise ConfigurationError(f"step '{step_name}' is not defined (no variable '{step_name}_step')")
             step = job_cfg[f"{step_name}_step"]
             if not isinstance(step, dict):
-                raise ConfigurationError(f"step {step_name} is not properly defined")
+                raise ConfigurationError(f"step '{step_name}' is not properly defined")
             if "override" in step:
                 step_override = step["override"]
                 if not isinstance(step_override, dict):
-                    raise ConfigurationError(f"step {step_name} has invalid 'override' setting (" +
+                    raise ConfigurationError(f"step '{step_name}' has invalid 'override' setting (" +
                                              f"{type(step_override)} instead of dictionary)")
             else:
                 step_override = {}
@@ -309,6 +327,8 @@ def execute_job(job):
             if "script" not in step:
                 raise ConfigurationError(f"step '{step_name}' has no 'script'")
             script = step["script"]
+            # From here on, errors are reported as failures of this step
+            current_step = step_name
             
             # Get expanded input and output file names
             # NOTE: Expansion takes place in the *job* context, since the names
@@ -356,6 +376,7 @@ def execute_job(job):
                 if len(log_dir_name) > 0:
                     os.makedirs(log_dir_name, exist_ok=True)
                 # Only shadow output to stdout if we're not running jobs concurrently
+                current_log = log_file
                 if ARGS.quiet:
                     step_stdout = open(log_file, "w+", buffering=1)
                 else:
@@ -514,7 +535,7 @@ def execute_job(job):
                 # Only comply about missing ouputs for targets that succeeded
                 if not execute_copy_outputs:
                     if not os.path.exists(output_file) and subprocess_failed is None:
-                        raise ExecutionError(f"step failed to produce {output_file}")
+                        raise ExecutionError(f"script did not produce {output_file}")
                     # TODO: If the subprocess failed and ARGS.keep is not set, should we remove?
                     continue
                 # Otherwise, copy output from tmp_dir
@@ -522,7 +543,7 @@ def execute_job(job):
                 temp_file = tempfiles[output_name]
                 if not os.path.exists(temp_file):
                     if subprocess_failed is None:
-                        raise ExecutionError(f"step failed to produce {temp_file}")
+                        raise ExecutionError(f"script did not produce {temp_file}")
                     else:
                         continue
                 if os.path.isdir(temp_file):
@@ -551,6 +572,8 @@ def execute_job(job):
             if subprocess_failed:
                 raise subprocess_failed
     except Exception as e:
+        if current_step is not None:
+            e = step_error(current_step, current_log, e)
         if ARGS.catch:
             return e
         else:
@@ -643,7 +666,6 @@ def main():
                 for r in POOL.map(execute_job, [ t['job'] for t in TARGETS[target] ]):
                     if isinstance(r, Exception):
                         print(f'JOB FAILED: {r}')
-                        print(type(r))
                         error_code = 1
                 if not ARGS.quiet:
                     print(f'=== COMPLETED TARGET: {target}')

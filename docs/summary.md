@@ -133,7 +133,9 @@ pipeline run locally or on an HPC cluster.
 1. The script is expanded (step context) and written to a temp file in the job's
    `tmp_dir`, with shebang `#!{shell}`; `script_file` is set to its path.
 2. `execute_cmd` is expanded (step context) and run through `{shell}`; the
-   engine waits for it to finish and treats a non-zero exit as failure.
+   engine waits for it to finish and treats a non-zero exit as failure. Errors
+   while running a step are reported as `step '<name>' failed: <reason>`, plus
+   the step's log file if it wrote one.
    * Locally: `execute_cmd: '{script_file}'`.
    * On a Slurm cluster (default in `mfa_pipeline.yaml`):
      `srun -p '{step_partition}' --job-name=... --mem={step_memory_gb}G --time={step_time} -c {step_cores} {script_file}`.

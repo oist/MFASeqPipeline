@@ -187,6 +187,9 @@ targets:
 * Options must come before the configuration name or at the very end of the
   command line. `--list-targets` shows all targets and their jobs. `--dry` shows
   what would run without running it.
+* When a job fails, arubaito reports the step that failed and its log file, e.g.
+  `JOB FAILED: step 'map' failed: script exited with status 1 (log: ...)`, and
+  continues with the other jobs. The exit status of arubaito is then 1.
 
 ## HPC clusters
 
