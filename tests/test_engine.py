@@ -2,6 +2,8 @@
 instead of the pipelines."""
 import textwrap
 
+import pytest
+
 from conftest import run_arubaito
 
 
@@ -54,3 +56,287 @@ def test_failed_step_with_keep_keeps_temporary_output(tmp_path):
     assert r.returncode == 1
     assert not (tmp_path / "out.txt.gz").exists()
     assert (tmp_path / ".in-progress.out.txt.gz").read_text() == "partial\n"
+
+
+# Characterization tests of how jobs and steps are run: which context variables
+# are looked up in, which paths scripts see, and what is cleaned up when.
+
+def write_yaml(tmp_path, text):
+    """Write c.yaml, with the settings to run steps locally, plus text. TMP in text
+    stands for tmp_path."""
+    (tmp_path / "c.yaml").write_text(textwrap.dedent(f"""\
+        shell: /bin/bash
+        execute_cmd: '{{script_file}}'
+        tmp_dir: '{tmp_path}/tmp/job-'
+        """) + textwrap.dedent(text).replace("TMP", str(tmp_path)))
+
+
+def arubaito(tmp_path, *args):
+    return run_arubaito(*args, env=None, cwd=tmp_path)
+
+
+def tmp_dirs_left(tmp_path):
+    return list((tmp_path / "tmp").iterdir()) if (tmp_path / "tmp").exists() else []
+
+
+def test_variable_precedence(tmp_path):
+    # Each variable is defined up to a different layer. Output paths are expanded
+    # without the step override, log_file and the script with it.
+    write_yaml(tmp_path, """\
+        a: global
+        b: global
+        c: global
+        d: global
+        e: global
+        f: global
+        steps: [s]
+        s_step:
+          override:
+            f: step
+          output: [o]
+          script: |
+            echo '{a} {b} {c} {d} {e} {f}' > '{o}'
+        o: 'TMP/out-{f}.txt'
+        log_file: 'TMP/{f}.log'
+        targets:
+          outer:
+            override:
+              b: outer
+              c: outer
+              d: outer
+              e: outer
+              f: outer
+            inner:
+              override:
+                c: inner
+                d: inner
+                e: inner
+                f: inner
+              targets:
+                - d: job
+                  e: job
+                  f: job
+        """)
+    r = arubaito(tmp_path, "c", "inner", "e=cmdline", "f=cmdline")
+    assert r.returncode == 0
+    assert (tmp_path / "out-cmdline.txt").read_text() == "global outer inner job cmdline step\n"
+    assert (tmp_path / "step.log").exists()
+
+
+def test_steps_and_step_definitions_come_from_job_context(tmp_path):
+    write_yaml(tmp_path, """\
+        steps: [s]
+        s_step:
+          output: [o1]
+          script: echo global > '{o1}'
+        x_step:
+          output: [o2]
+          script: echo x > '{o2}'
+        o1: TMP/o1.txt
+        o2: TMP/o2.txt
+        targets:
+          t:
+            override:
+              steps: [s, x]
+            targets:
+              - s_step:
+                  output: [o1]
+                  script: echo job > '{o1}'
+        """)
+    r = arubaito(tmp_path, "c", "t")
+    assert r.returncode == 0
+    assert (tmp_path / "o1.txt").read_text() == "job\n"
+    assert (tmp_path / "o2.txt").read_text() == "x\n"
+
+
+@pytest.mark.parametrize("mode", ["in-place", "execute_copy_inputs=True", "execute_copy_outputs=True"])
+def test_paths_scripts_see(tmp_path, mode):
+    # Variables derived from inputs and outputs follow the paths the script uses,
+    # the log header shows the real paths
+    (tmp_path / "in.txt").write_text("in\n")
+    write_yaml(tmp_path, """\
+        steps: [s]
+        i: TMP/in.txt
+        o: TMP/out.txt
+        i_alias: '{i}'
+        o_idx: '{o}.idx'
+        s_step:
+          input: [i]
+          output: [o]
+          script: |
+            echo '{i_alias}' > '{o}'
+            echo '{o_idx}' >> '{o}'
+            echo '{tmp_dir}' >> '{o}'
+            test -d '{tmp_dir}'
+        """)
+    r = arubaito(tmp_path, "c", *([] if mode == "in-place" else [mode]))
+    assert r.returncode == 0
+    i_alias, o_idx, tmp_dir = (tmp_path / "out.txt").read_text().splitlines()
+    assert tmp_dir.startswith(f"{tmp_path}/tmp/job-")
+    if mode == "execute_copy_inputs=True":
+        assert i_alias == f"{tmp_dir}/i/in.txt"
+    else:
+        assert i_alias == f"{tmp_path}/in.txt"
+    if mode == "execute_copy_outputs=True":
+        assert o_idx == f"{tmp_dir}/o/out.txt.idx"
+    else:
+        assert o_idx == f"{tmp_path}/.in-progress.out.txt.idx"
+    assert f"         - {tmp_path}/in.txt\n" in r.stdout
+    assert f"         - {tmp_path}/out.txt\n" in r.stdout
+    assert tmp_dirs_left(tmp_path) == []
+
+
+def test_copies_are_reused_by_later_steps(tmp_path):
+    # a copies its output back (set by its own override), b reads it as input and
+    # copies its inputs: b sees the copy a made, nothing is copied again
+    write_yaml(tmp_path, """\
+        steps: [a, b]
+        m: TMP/mid.txt
+        o: TMP/out.txt
+        a_step:
+          override:
+            execute_copy_outputs: True
+          output: [m]
+          script: echo mid > '{m}'
+        b_step:
+          override:
+            execute_copy_inputs: True
+          input: [m]
+          output: [o]
+          script: |
+            echo '{m}' > '{o}'
+            echo '{tmp_dir}' >> '{o}'
+        """)
+    r = arubaito(tmp_path, "--verbose", "c")
+    assert r.returncode == 0
+    assert (tmp_path / "mid.txt").read_text() == "mid\n"
+    m, tmp_dir = (tmp_path / "out.txt").read_text().splitlines()
+    assert m == f"{tmp_dir}/m/mid.txt"
+    assert f"    copying {tmp_path}/mid.txt\n" not in r.stdout
+    assert tmp_dirs_left(tmp_path) == []
+
+
+def test_tmp_dir_is_removed_after_failure(tmp_path):
+    write_yaml(tmp_path, """\
+        steps: [s]
+        o: TMP/out.txt
+        s_step:
+          output: [o]
+          script: |
+            touch '{tmp_dir}/file'
+            exit 1
+        """)
+    r = arubaito(tmp_path, "c")
+    assert r.returncode == 1
+    assert tmp_dirs_left(tmp_path) == []
+
+
+@pytest.mark.parametrize("step, message", [
+    ("s_step:\n  output: [o]\n", "ERROR: step 's' has no 'script'\n"),
+    ("s_step:\n  output: [x]\n  script: echo\n", "ERROR: step 's' failed: variable 'x' is not defined\n"),
+])
+def test_which_errors_name_the_step(tmp_path, step, message):
+    write_yaml(tmp_path, "steps: [s]\no: TMP/out.txt\n" + step)
+    r = arubaito(tmp_path, "c")
+    assert r.returncode == 1
+    assert message in r.stdout
+
+
+def test_keep_copies_back_outputs_of_failed_step(tmp_path):
+    write_yaml(tmp_path, """\
+        steps: [s]
+        o: TMP/out.txt
+        execute_copy_outputs: True
+        s_step:
+          output: [o]
+          script: |
+            echo partial > '{o}'
+            exit 1
+        """)
+    r = arubaito(tmp_path, "--keep", "c")
+    assert r.returncode == 1
+    assert (tmp_path / "out.txt").read_text() == "partial\n"
+
+
+def test_dry_run_runs_nothing(tmp_path):
+    write_yaml(tmp_path, """\
+        steps: [s]
+        o: TMP/out.txt
+        s_step:
+          output: [o]
+          script: touch TMP/marker '{o}'
+        """)
+    r = arubaito(tmp_path, "--dry", "c")
+    assert r.returncode == 0
+    assert "*** S\n" in r.stdout
+    assert sorted(p.name for p in tmp_path.iterdir() if p.name != "tmp") == ["c.yaml"]
+    assert tmp_dirs_left(tmp_path) == []
+
+
+def test_step_with_existing_outputs_is_skipped(tmp_path):
+    (tmp_path / "out.txt").write_text("old\n")
+    write_yaml(tmp_path, """\
+        steps: [s]
+        o: TMP/out.txt
+        s_step:
+          output: [o]
+          script: touch TMP/marker '{o}'
+        """)
+    r = arubaito(tmp_path, "c")
+    assert r.returncode == 0
+    assert "*** S\n" in r.stdout
+    assert "all outputs already exists, skipping step..." in r.stdout
+    assert not (tmp_path / "marker").exists()
+
+
+def test_failed_job_does_not_stop_other_jobs(tmp_path):
+    write_yaml(tmp_path, """\
+        steps: [s]
+        o: 'TMP/{sample}.txt'
+        s_step:
+          output: [o]
+          script: test '{sample}' != A && touch '{o}'
+        targets:
+          t:
+            - sample: A
+            - sample: B
+        """)
+    r = arubaito(tmp_path, "c", "t")
+    assert r.returncode == 1
+    assert "JOB FAILED: step 's' failed: script exited with status 1\n" in r.stdout
+    assert (tmp_path / "B.txt").exists()
+
+
+def test_failure_without_targets(tmp_path):
+    write_yaml(tmp_path, """\
+        steps: [s]
+        o: TMP/out.txt
+        s_step:
+          output: [o]
+          script: exit 1
+        """)
+    r = arubaito(tmp_path, "c")
+    assert r.returncode == 1
+    assert "ERROR: step 's' failed: script exited with status 1\n" in r.stdout
+    assert "JOB FAILED" not in r.stdout
+
+
+@pytest.mark.parametrize("quiet", [True, False])
+def test_log_contents(tmp_path, quiet):
+    write_yaml(tmp_path, """\
+        steps: [s]
+        o: TMP/out.txt
+        log_file: 'TMP/{step}.log'
+        s_step:
+          output: [o]
+          script: |
+            echo hello
+            touch '{o}'
+        """)
+    r = arubaito(tmp_path, "--quiet" if quiet else "--no-quiet", "c")
+    assert r.returncode == 0
+    log = (tmp_path / "s.log").read_text()
+    assert log.startswith("*** S\n")
+    assert f"    log: {tmp_path}/s.log\n" in log
+    assert "hello\n" in log
+    assert ("hello\n" in r.stdout) == (not quiet)
