@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mfaseq-pipeline"
-version = "0.1.0"
+version = "0.9.0"
 description = "Pipelines for marker frequency analysis (MFA-seq) data, run by the arubaito workflow engine"
 readme = "README.md"
 requires-python = ">=3.8"
