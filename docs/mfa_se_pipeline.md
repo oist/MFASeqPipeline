@@ -1,6 +1,6 @@
 # mfa_se_pipeline
 
-File: `mfa_se_pipeline.yaml` (`use: mfa_pipeline`). Paired-end variant:
+File: `pipelines/mfa_se_pipeline.yaml` (`use: mfa_pipeline`). Paired-end variant:
 [mfa_pipeline](mfa_pipeline.md).
 
 ## Summary

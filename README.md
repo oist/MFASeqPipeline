@@ -81,7 +81,7 @@ the `arubaito` command, for example:
 
 If you download the repository as an archive instead of cloning it, the archive
 does not contain VeloGP; download [VeloGP](https://github.com/oist/VeloGP) as
-well and put it into `MFASeqPipeline/steps/velogp`.
+well and put it into `MFASeqPipeline/pipelines/steps/velogp`.
 
 To get the `arubaito` command while still using the files in the checkout (e.g.
 to modify the pipelines), install the checkout in editable mode:

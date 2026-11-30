@@ -1,7 +1,7 @@
 # Velocity oscillation file format
 
 Produced by the `velocity_oscillation` step of [mfa_pipeline](mfa_pipeline.md)
-(`steps/fit_velocity_oscillation.R`). The step fits a model of the replication
+(`pipelines/steps/fit_velocity_oscillation.R`). The step fits a model of the replication
 fork speed to the abundance profile, assuming a circular genome with a single
 origin.
 

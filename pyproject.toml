@@ -16,16 +16,16 @@ Homepage = "https://github.com/oist/MFASeqPipeline"
 [project.scripts]
 arubaito = "mfaseq_pipeline.arubaito:main"
 
-# The repository root is the package: the engine (arubaito.py), the pipeline
-# YAML files and steps/ are installed together into mfaseq_pipeline/, so the
-# engine finds the pipelines, and the pipelines their helper scripts, next to
-# itself exactly as in a checkout.
+# The repository root is the package: the engine (arubaito.py) and pipelines/
+# (the pipeline YAML files and their helper scripts in pipelines/steps/) are
+# installed together into mfaseq_pipeline/, so the engine finds the pipelines,
+# and the pipelines their helper scripts, exactly as in a checkout.
 [tool.setuptools]
 package-dir = { "mfaseq_pipeline" = "." }
 packages = ["mfaseq_pipeline"]
 
 [tool.setuptools.package-data]
-mfaseq_pipeline = ["*.yaml", "steps/**/*"]
+mfaseq_pipeline = ["*.yaml", "pipelines/*.yaml", "pipelines/steps/**/*"]
 
 [tool.setuptools.exclude-package-data]
-mfaseq_pipeline = ["steps/**/.git", "steps/**/__pycache__/*", "steps/**/*.pyc"]
+mfaseq_pipeline = ["pipelines/steps/**/.git", "pipelines/steps/**/__pycache__/*", "pipelines/steps/**/*.pyc"]

@@ -1,7 +1,7 @@
 # Mappability file format
 
 Produced by the `mappability` step of [mfa_pipeline](mfa_pipeline.md) and
-[mfa_se_pipeline](mfa_se_pipeline.md) (`steps/mappability.py`). It is read by
+[mfa_se_pipeline](mfa_se_pipeline.md) (`pipelines/steps/mappability.py`). It is read by
 the `abundance` step.
 
 The file lists the regions of the genome where reads **cannot** be mapped

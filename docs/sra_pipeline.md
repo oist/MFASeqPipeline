@@ -1,6 +1,6 @@
 # sra_pipeline
 
-File: `sra_pipeline.yaml`. Single-end variant:
+File: `pipelines/sra_pipeline.yaml`. Single-end variant:
 [sra_se_pipeline](sra_se_pipeline.md). Alternative without `.sra` files, which
 also supports several runs per sample: [sra_pipeline2](sra_pipeline2.md).
 

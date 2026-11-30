@@ -1,7 +1,7 @@
 # Abundance file format
 
 Produced by the `abundance` step of [mfa_pipeline](mfa_pipeline.md) and
-[mfa_se_pipeline](mfa_se_pipeline.md) (`steps/abundance.py`). It is the input
+[mfa_se_pipeline](mfa_se_pipeline.md) (`pipelines/steps/abundance.py`). It is the input
 for `velogp`, `abundance_plot` and the outdated `velocity_oscillation`.
 
 * Tab-separated text, gzip-compressed if the file name ends in `.gz` (the

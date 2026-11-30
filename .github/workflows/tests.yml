@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # VeloGP (the steps/velogp submodule) is not needed, the tests replace it with a mock
+      # VeloGP (the pipelines/steps/velogp submodule) is not needed, the tests replace it with a mock
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:

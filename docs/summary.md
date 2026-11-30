@@ -7,7 +7,7 @@ dependency PyYAML). A run is driven by one YAML *configuration* which defines
 **executor** (`execute_cmd`), e.g. directly or via Slurm `srun` on an HPC
 cluster, with optional staging of input/output files through shared temporary
 storage. The engine has no knowledge of MFA-seq; all domain logic lives in the
-YAML files and the helper scripts under `steps/`.
+YAML files and the helper scripts under `pipelines/steps/`.
 
 ```
 arubaito [options] CONFIG [TARGET ...] [KEY=VALUE ...]      # installed with pip
@@ -17,10 +17,10 @@ arubaito [options] CONFIG [TARGET ...] [KEY=VALUE ...]      # installed with pip
 ## 1. Configuration files and `use`
 
 * `CONFIG` is a name (`example_dataset`) or file (`example_dataset.yaml`). Files
-  are searched in `./` (the current directory) first, then in the directory
-  containing `arubaito.py` (for a pip install, the installed package
-  `mfaseq_pipeline`, which also contains all pipelines; see section 8). The same
-  search applies to every `use` entry.
+  are searched in `./` (the current directory) first, then in `pipelines/` and
+  finally in the directory containing `arubaito.py` (for a pip install, the
+  installed package `mfaseq_pipeline`, which also contains `pipelines/`; see
+  section 8). The same search applies to every `use` entry.
 * `use: name` or `use: [name1, name2]` loads other configs recursively and merges
   them with a **shallow, top-level** dict update:
   * The including file always wins over what it uses.
@@ -37,7 +37,7 @@ The engine does not distinguish kinds of YAML files: any file may define
 variables, steps and targets, and any file may `use` any other. The usual
 *convention* (see `example_dataset.yaml`) is a *project/dataset* file that sets
 paths, parameters and `targets`, and `use`s one or more reusable *pipeline* files
-(`*_pipeline.yaml`) that define default variables and steps. But a workflow may
+(in `pipelines/`) that define default variables and steps. But a workflow may
 just as well define its own steps directly, with no separate pipeline file, and
 a pipeline file could define targets.
 
@@ -249,6 +249,8 @@ Everything else (`step_partition`, `step_cores`, `step_memory_gb`, `step_time`, 
 
 ## 6. Bundled configuration files
 
+Pipelines live in `pipelines/`, the other files at the top level.
+
 | File | Content |
 |---|---|
 | `mfa_pipeline.yaml` | main paired-end MFA-seq pipeline: variables and steps `genome_index`, `map`, `fastqc`, `mapstats`, `mappability`, `abundance`, `abundance_plot`, `velocity_oscillation`, `velogp`, `velomix` |
@@ -261,8 +263,8 @@ Everything else (`step_partition`, `step_cores`, `step_memory_gb`, `step_time`, 
 | `example_dataset.yaml` | template for a project config with targets |
 | `env.yaml` | conda environment |
 
-Helper programs live in `steps/` (`abundance.py`, `mappability.py`,
-`mapping_statistics.py`, R scripts) and the git submodule `steps/velogp`.
+Helper programs live in `pipelines/steps/` (`abundance.py`, `mappability.py`,
+`mapping_statistics.py`, R scripts) and the git submodule `pipelines/steps/velogp`.
 
 ## 7. Known quirks
 
@@ -277,10 +279,11 @@ Helper programs live in `steps/` (`abundance.py`, `mappability.py`,
 
 `pyproject.toml` makes the repository root the Python package `mfaseq_pipeline`
 (distribution name `mfaseq-pipeline`, `package-dir = {"mfaseq_pipeline" = "."}`,
-plus an empty root `__init__.py`). The engine, all `*.yaml` files (including
-`env.yaml`) and everything under `steps/` (including the VeloGP submodule) are
-installed together into `site-packages/mfaseq_pipeline/`, so the engine finds the
-pipelines next to itself and `{_<name>_dir}/steps/...` resolves exactly as in a
+plus an empty root `__init__.py`). The engine, the top-level `*.yaml` files
+(including `env.yaml`) and everything under `pipelines/` (the pipeline YAML files
+and `pipelines/steps/`, including the VeloGP submodule) are installed together
+into `site-packages/mfaseq_pipeline/`, so the engine finds the pipelines in
+`pipelines/` next to itself and `{_<name>_dir}/steps/...` resolves exactly as in a
 checkout. The console script `arubaito` calls `mfaseq_pipeline.arubaito:main`.
 
 * Helper scripts are invoked through their interpreter (`python3 …`, `Rscript …`)

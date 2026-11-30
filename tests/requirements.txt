@@ -7,7 +7,7 @@ pyyaml
 pysam
 numpy
 intervaltree
-# pyngstuff (steps/ext/pyngstuff), imported by abundance.py
+# pyngstuff (pipelines/steps/ext/pyngstuff), imported by abundance.py
 wrapt
 recordclass
 regex

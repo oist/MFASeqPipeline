@@ -1,6 +1,6 @@
 # rnaseq_pipeline
 
-File: `rnaseq_pipeline.yaml`.
+File: `pipelines/rnaseq_pipeline.yaml`.
 
 ## Summary
 

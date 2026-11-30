@@ -1,6 +1,6 @@
 # mfa_pipeline
 
-File: `mfa_pipeline.yaml`. Single-end variant:
+File: `pipelines/mfa_pipeline.yaml`. Single-end variant:
 [mfa_se_pipeline](mfa_se_pipeline.md). For how configurations, steps and
 targets work in general, see [summary.md](summary.md).
 
@@ -191,7 +191,7 @@ Fits a model of replication fork speed to the abundance ratio. The model has
 constant or oscillating speed, with or without diffusion. It assumes a
 circular genome with a single origin. Genome length and origin come from a
 built-in table selected by `genome_name`; currently only `EColiMG1655` is
-defined, in `steps/fit_velocity_oscillation.R`.
+defined, in `pipelines/steps/fit_velocity_oscillation.R`.
 
 * **Input** `abundance_file`: uses `midpoint`, `coverage_ratio`,
   `coverage_ratio_stderr`, `ratio_mappable`.

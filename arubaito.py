@@ -52,7 +52,8 @@ parser.add_argument("targets", nargs="*", metavar="target_group",
 parser.add_argument("settings", nargs="*", metavar="KEY=VALUE",
                     help="override config file settings")
 
-CFG_SEARCHPATH = [ "./", os.path.dirname(os.path.realpath(__file__)) ]
+ARUBAITO_DIR = os.path.dirname(os.path.realpath(__file__))
+CFG_SEARCHPATH = [ "./", os.path.join(ARUBAITO_DIR, "pipelines"), ARUBAITO_DIR ]
 
 # Set later
 CFG = None

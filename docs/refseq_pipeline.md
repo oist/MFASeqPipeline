@@ -1,6 +1,6 @@
 # refseq_pipeline
 
-File: `refseq_pipeline.yaml`.
+File: `pipelines/refseq_pipeline.yaml`.
 
 ## Summary
 

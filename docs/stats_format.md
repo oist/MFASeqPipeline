@@ -1,7 +1,7 @@
 # Mapping statistics file format
 
 Produced by the `mapstats` step of [mfa_pipeline](mfa_pipeline.md) and
-[mfa_se_pipeline](mfa_se_pipeline.md) (`steps/mapping_statistics.py`). The
+[mfa_se_pipeline](mfa_se_pipeline.md) (`pipelines/steps/mapping_statistics.py`). The
 `mappability` and `genecounts` steps read the read length and insert size from
 it.
 

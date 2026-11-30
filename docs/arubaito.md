@@ -112,9 +112,10 @@ use:
   - mfa_pipeline
 ```
 
-* Files are looked up in the current directory first, then next to `arubaito.py`.
-  When MFASeqPipeline is installed with pip, that is the installed package,
-  which contains all pipelines.
+* Files are looked up in the current directory first, then in the directory
+  `pipelines/` next to `arubaito.py`, which contains all pipelines, and finally
+  next to `arubaito.py` itself. When MFASeqPipeline is installed with pip, that
+  is the installed package.
 * The including file wins over the files it uses, and **earlier entries in the
   list win over later ones**. Above, `refseq_pipeline`'s `genome_file` replaces
   `mfa_pipeline`'s.

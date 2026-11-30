@@ -14,8 +14,8 @@ import pysam
 import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAPPING_STATISTICS = os.path.join(REPO, "steps", "mapping_statistics.py")
-ABUNDANCE = os.path.join(REPO, "steps", "abundance.py")
+MAPPING_STATISTICS = os.path.join(REPO, "pipelines", "steps", "mapping_statistics.py")
+ABUNDANCE = os.path.join(REPO, "pipelines", "steps", "abundance.py")
 
 CHROMOSOMES = [("chrA", 5000), ("chrB", 3000)]
 MAPQS = [0, 10, 20, 30, 60]
