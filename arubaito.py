@@ -299,373 +299,429 @@ def step_error(step_name, log_file, e):
     log = f" (log: {log_file})" if log_file is not None else ""
     return ExecutionError(f"step '{step_name}' failed: {msg}{log}")
 
-# Function to execute all requested steps
-def execute_job(job):
-    # Create job-specific config
-    job_cfg = ChainMap(CFG_CMDLINE, job, CFG)
+# A job: a set of variables, and the steps it runs with them. It owns what lives
+# as long as the job: its configuration, its temporary directory, and the copies
+# of files in that directory, which later steps of the job reuse.
+class Job:
+    def __init__(self, variables):
+        # Job-specific config. Once the temporary directory exists, a layer on
+        # top binds tmp_dir to it.
+        self.cfg = ChainMap(CFG_CMDLINE, variables, CFG)
+        # Temporary directory for job, created by create_tmp_dir()
+        self.tmp_dir = None
+        # Keep track for each file whether the newest version is in tmp, maps
+        # input and output variables to their copy in tmp_dir
+        self.tempfiles = {}
 
-    # Temporary directory for job, created below
-    tmp_dir = None
-    def cleanup_tempfiles():
-        if tmp_dir is not None:
-            shutil.rmtree(tmp_dir)
-    atexit.register(cleanup_tempfiles)
+    # Execute the job. If failures of jobs are caught (--catch), return the
+    # error instead of raising it.
+    def run(self):
+        try:
+            self.execute()
+        except Exception as e:
+            if ARGS.catch:
+                return e
+            else:
+                raise e
 
-    # Keep track for each file whether the newest version is in tmp
-    tempfiles = {}
+    # Execute all requested steps
+    def execute(self):
+        atexit.register(self.remove_tmp_dir)
+        try:
+            if STOP.is_set():
+                raise Interrupted()
+            self.create_tmp_dir()
+            for step_name in cfg_get(self.cfg, "steps"):
+                if STOP.is_set():
+                    raise Interrupted()
+                Step(self, step_name).execute()
+        finally:
+            # Remove temporary files
+            self.remove_tmp_dir()
+            atexit.unregister(self.remove_tmp_dir)
 
-    # The step that is running, and the log file it writes, for error messages
-    current_step = None
-    current_log = None
-
-    # Outputs of the running step that it writes under a temporary name, mapping
-    # the output to the temporary name. They are renamed when the step succeeds,
-    # and removed when it fails unless --keep is given.
-    in_progress = {}
-    def discard_in_progress():
-        if not ARGS.keep:
-            for progress_file in in_progress.values():
-                remove_path(progress_file)
-        in_progress.clear()
-
-    # The log file the running step writes, or the tee process that writes it.
-    # close_log() closes it, so that the log is complete when the step is done.
-    log_stream = None
-    log_tee = None
-    def close_log():
-        nonlocal log_stream, log_tee
-        if log_stream is not None:
-            try:
-                log_stream.close()
-            except BrokenPipeError:
-                # tee is gone, e.g. killed by Ctrl-C
-                pass
-            log_stream = None
-        if log_tee is not None:
-            log_tee.wait()
-            log_tee = None
-
-    try:
-        if STOP.is_set():
-            raise Interrupted()
-
-        # Create temporary directory for job. Its name starts with tmp_dir, so
-        # a tmp_dir without a directory part creates it in the current directory.
-        tmp_dir_cfg = expand_var(job_cfg, "tmp_dir")
+    # Create temporary directory for job. Its name starts with tmp_dir, so a
+    # tmp_dir without a directory part creates it in the current directory.
+    def create_tmp_dir(self):
+        tmp_dir_cfg = expand_var(self.cfg, "tmp_dir")
         tmp_dir_base = os.path.dirname(tmp_dir_cfg) or "."
         tmp_dir_prefix = os.path.basename(tmp_dir_cfg)
         os.makedirs(tmp_dir_base, exist_ok=True)
-        tmp_dir = tempfile.mkdtemp(dir=tmp_dir_base, prefix=tmp_dir_prefix)
-        job_cfg = ChainMap({'tmp_dir': tmp_dir}, job_cfg)
+        self.tmp_dir = tempfile.mkdtemp(dir=tmp_dir_base, prefix=tmp_dir_prefix)
+        self.cfg = ChainMap({'tmp_dir': self.tmp_dir}, self.cfg)
 
-        # Execute steps
-        for step_name in cfg_get(job_cfg, "steps"):
-            close_log()
-            current_step, current_log = None, None
-            if STOP.is_set():
-                raise Interrupted()
-            # Within each step, we search for configuration keys first within the
-            # step's 'cfg' entry and then at the configuration root. Configuration
-            # updates are emphemeral, i.e. lost once the step is completed. This
-            # is achieved by putting an empty dictionary which received all updates
-            # as the first entry of the dictionary chain we use for lookups and updates
-            if f"{step_name}_step" not in job_cfg:
-                raise ConfigurationError(f"step '{step_name}' is not defined (no variable '{step_name}_step')")
-            step = job_cfg[f"{step_name}_step"]
-            if not isinstance(step, dict):
-                raise ConfigurationError(f"step '{step_name}' is not properly defined")
-            if "override" in step:
-                step_override = step["override"]
-                if not isinstance(step_override, dict):
-                    raise ConfigurationError(f"step '{step_name}' has invalid 'override' setting (" +
-                                             f"{type(step_override)} instead of dictionary)")
-            else:
-                step_override = {}
-            step_cfg = ChainMap({"step": step_name}, step_override, job_cfg)
+    def remove_tmp_dir(self):
+        if self.tmp_dir is not None:
+            shutil.rmtree(self.tmp_dir)
 
-            # Get upper-case step name, input and output files, and step script
-            input_names = step["input"] if "input" in step else []
-            output_names = step["output"] if "output" in step else []
-            if "script" not in step:
-                raise ConfigurationError(f"step '{step_name}' has no 'script'")
-            script = step["script"]
-            # From here on, errors are reported as failures of this step
-            current_step = step_name
-            
-            # Get expanded input and output file names
-            # NOTE: Expansion takes place in the *job* context, since the names
-            # are supposed to agree between different steps
-            input_files = [expand_var(job_cfg, f) for f in input_names]
-            output_files = [expand_var(job_cfg, f) for f in output_names]
-            
-            # Determine name of log file (if any)
-            if "log_file" in step_cfg:
-                log_file = expand_var(step_cfg, "log_file")
-            else:
-                log_file = None
-            
-            # Function to write log header listing input and outputs
-            def log_header(file):
-                title_name = step_name.upper()
-                print(f"*** {title_name}", file=file)
-
-                # Report input and output files
-                print("    input:", file=file)
-                for f in input_files:
-                    if f != "":
-                        print(f"         - {f}", file=file)
-                print("    output:", file=file)
-                for f in output_files:
-                    if f != "":
-                        print(f"         - {f}", file=file)
-                
-                # Report log
-                if log_file is not None:
-                    print(f"    log: {log_file}", file=file)
-
-            # Check if the step needs to be executed
-            if all([os.path.exists(f) for f in output_files if f != ""]):
-                # Only write to stdout if we"re not running jobs concurrently
-                if not ARGS.quiet:
-                    log_header(sys.stdout)
-                    print(f"    all outputs already exists, skipping step...")
-                continue
-
-            # Redirecet stdout to the log file
-            if log_file is not None and not ARGS.dry:
-                # Create directory if it does not exist
-                log_dir_name = os.path.dirname(log_file)
-                if len(log_dir_name) > 0:
-                    os.makedirs(log_dir_name, exist_ok=True)
-                # Only shadow output to stdout if we're not running jobs concurrently
-                current_log = log_file
-                if ARGS.quiet:
-                    log_stream = open(log_file, "w+", buffering=1)
-                else:
-                    log_tee = subprocess.Popen(["tee", log_file], stdin=subprocess.PIPE,
-                                               text=True, bufsize=1, close_fds=True)
-                    log_stream = log_tee.stdin
-                step_stdout = log_stream
-            else:
-                step_stdout = sys.stdout
-
-            # Now that we have a log file, write header
-            log_header(step_stdout)
-            
-            # Check whether we should copy input files to tmp_dir and read from there,
-            # and whether we should create ouputs in tmp_dir and copy from there
-            execute_copy_inputs = cfg_bool(step_cfg, "execute_copy_inputs")
-            execute_copy_outputs = cfg_bool(step_cfg, "execute_copy_outputs")
-
-            # Map input directories to temp directories
-            temp_file_dir_map = {}
-            
-            # Copy input files to tmp and update config accordingly
-            for input_name in input_names:
-                # Copy file to tmp dir unless that's where the current version is
-                # NOTE: Expansion happens in the *global* context here. For the input file the
-                # reason is again that the expansion must agree between steps. For the temp file
-                # we could in principle allow step-specific overrides, but then the name of the
-                # temp file would depend on the step which created it, which seems silly.
-                input_file = expand_var(job_cfg, input_name)
-                # Skip inputs which expand to an empty string
-                if input_file == "":
-                    step_cfg[input_name] = ""
-                    continue
-                if execute_copy_inputs and input_name not in tempfiles:
-                    # Create a temp file for the input.
-                    # Create subdirs in tmp_dir for different inputs to avoid name clashes
-                    # should the basename of different input files be the same. But re-use
-                    # the same temp dir for input files from the same dir since sometimes
-                    # files are expected to be in the same directory (like a BAM file and its
-                    # index)
-                    input_file_dir = os.path.dirname(input_file)
-                    if input_file_dir in temp_file_dir_map:
-                        temp_file_dir = temp_file_dir_map[input_file_dir]
-                    else:
-                        temp_file_dir = os.path.join(tmp_dir, input_name)
-                        os.makedirs(temp_file_dir, exist_ok=True)
-                        temp_file_dir_map[input_file_dir] = temp_file_dir
-                    # Build final temp file name and copy data
-                    temp_file = os.path.join(temp_file_dir, os.path.basename(input_file))
-                    if os.path.isdir(input_file) and not ARGS.dry:
-                        # Copy input diretory to temp dir
-                        if ARGS.verbose:
-                            print(f"    copying directory {input_file}", file=step_stdout)
-                            print(f"    to directory {temp_file} ...", file=step_stdout)
-                        shutil.copytree(input_file, temp_file)
-                    elif not ARGS.dry:
-                        # Copy input file to temp file
-                        if ARGS.verbose:
-                            print(f"    copying {input_file}", file=step_stdout)
-                            print(f"    to {temp_file} ...", file=step_stdout)
-                        shutil.copyfile(input_file, temp_file)
-                    # Future references to this input all re-use the copy we just created
-                    tempfiles[input_name] = temp_file
-                # Update path in step-specific cfg
-                if input_name in tempfiles:
-                    step_cfg[input_name] = tempfiles[input_name]
-                else:
-                    step_cfg[input_name] = input_file
-
-            # Generate temp file names for output files
-            for output_name in output_names:
-                output_file = expand_var(job_cfg, output_name)
-                # Skip outputs which expand to an empty string
-                if output_file == "":
-                    step_cfg[output_name] = ""
-                    continue
-                # The output file shouldn't already have a tempfile assigned
-                if output_name in tempfiles:
-                    temp_file = tempfiles[output_name]
-                    raise ExecutionError(f"step output {temp_file} already created by a previous step")
-                # If we're not copying outputs, the step writes the output under a
-                # temporary name next to it, which is renamed once the step succeeds.
-                # So a failed step never leaves an output that looks complete.
-                if not execute_copy_outputs:
-                    # Create directory
-                    dir_name = os.path.dirname(output_file)
-                    if len(dir_name) > 0:
-                        os.makedirs(dir_name, exist_ok=True)
-                    progress_file = in_progress_name(output_file)
-                    if not ARGS.dry:
-                        # Remove leftovers of an earlier failed run
-                        remove_path(progress_file)
-                        in_progress[output_file] = progress_file
-                    step_cfg[output_name] = progress_file
-                    continue
-                # Otherwise, map output file to a file in tmp_dir
-                # Same directory reuse logic as for input files
-                output_file_dir = os.path.dirname(output_file)
-                if output_file_dir in temp_file_dir_map:
-                    temp_file_dir = temp_file_dir_map[output_file_dir]
-                else:
-                    temp_file_dir = os.path.join(tmp_dir, output_name)
-                    os.makedirs(temp_file_dir, exist_ok=True)
-                    temp_file_dir_map[output_file_dir] = temp_file_dir
-                # Build final temp file name
-                temp_file = os.path.join(temp_file_dir, os.path.basename(output_file))
-                # Remove output file should it already exist
-                if os.path.exists(temp_file) and not ARGS.dry:
-                    os.remove(temp_file)
-                # Future references to this data all re-use the temporary copy this step creates
-                tempfiles[output_name] = temp_file
-                # Update path in step-specific cfg
-                step_cfg[output_name] = temp_file
-
-            # Execute step
-            # NOTE: We use the *local* context in the expansions here, i.e. allow step-specific overrides
-            subprocess_failed = None
-            try:
-                # Create script file
-                shell = expand_var(step_cfg, "shell")
-                (fd, step_cfg["script_file"]) = tempfile.mkstemp(dir=tmp_dir)
-                with os.fdopen(fd, "w") as f:
-                    f.write(f"#!{shell}\n")
-                    f.write(expand(script, step_cfg))
-                os.chmod(step_cfg["script_file"], 0o755)
-                # Echo script for debugging purposes
-                if ARGS.verbose:
-                    print(f"    step script:", file=step_stdout)
-                    with open(step_cfg["script_file"], "r") as f:
-                        for l in f.readlines():
-                            l = l.rstrip()
-                            print(f"    | {l}", file=step_stdout)
-                
-                # Run script
-                execute_cmd = expand_var(step_cfg, "execute_cmd")
-                if ARGS.verbose:
-                    print(f"    executor: {execute_cmd}", file=step_stdout)
-                    if not ARGS.dry:
-                        print(f"    running step ...", file=step_stdout)
-                if not ARGS.dry:
-                    try:
-                        subprocess.run(execute_cmd, shell=True, executable=shell,
-                                       stdout=step_stdout, stderr=step_stdout, check=True)
-                    except Exception as e:
-                        # If we're supposed to keep outputs of failed targets we musn't raise here
-                        if ARGS.keep:
-                            subprocess_failed = e
-                        else:
-                            raise e
-            finally:
-                if "script_file" in step_cfg:
-                    os.remove(step_cfg["script_file"])
-                
-            # In dry mode, we're done
-            if ARGS.dry:
-                continue
-            
-            # Copy output files from tmp_dir
-            for output_name in output_names:
-                output_file = expand_var(job_cfg, output_name)
-                # Skip outputs which expand to an empty string
-                if output_file == "":
-                    continue
-                # Just check that the output exists if we're not copying outputs,
-                # it is renamed below once all outputs are there.
-                # Only complain about missing outputs for targets that succeeded
-                if not execute_copy_outputs:
-                    if not os.path.lexists(in_progress[output_file]) and subprocess_failed is None:
-                        raise ExecutionError(f"script did not produce {output_file}")
-                    continue
-                # Otherwise, copy output from tmp_dir
-                # Only complain about missing ouputs for targets that succeeded
-                temp_file = tempfiles[output_name]
-                if not os.path.exists(temp_file):
-                    if subprocess_failed is None:
-                        raise ExecutionError(f"script did not produce {temp_file}")
-                    else:
-                        continue
-                if os.path.isdir(temp_file):
-                    if ARGS.verbose:
-                        print(f"    copying directory {temp_file}", file=step_stdout)
-                        print(f"    to directory {output_file} ...", file=step_stdout)
-                    shutil.copytree(temp_file, output_file)
-                else:
-                    if ARGS.verbose:
-                        print(f"    copying {temp_file}", file=step_stdout)
-                        print(f"    to {output_file} ...", file=step_stdout)
-                    # Create directory
-                    dir_name = os.path.dirname(output_file)
-                    if len(dir_name) > 0:
-                        os.makedirs(dir_name, exist_ok=True)
-                    # Copy
-                    shutil.copy(temp_file, output_file)
-
-            # Rename outputs written under a temporary name, now that the step
-            # succeeded. If it failed, they are removed (or kept, with --keep) below.
-            if subprocess_failed is None:
-                for output_file, progress_file in in_progress.items():
-                    if ARGS.verbose:
-                        print(f"    moving {progress_file}", file=step_stdout)
-                        print(f"    to {output_file} ...", file=step_stdout)
-                    os.replace(progress_file, output_file)
-                in_progress.clear()
-
-            if ARGS.verbose:
-                if subprocess_failed is None:
-                    print(f"    step done.", file=step_stdout)
-                else:
-                    print(f"    step failed.", file=step_stdout)
-                    
-            # Finally, re-raise failed subprocess error we caught earlier
-            if subprocess_failed:
-                raise subprocess_failed
-    except Exception as e:
-        if current_step is not None:
-            e = step_error(current_step, current_log, e)
-        if ARGS.catch:
-            return e
+# A step of a job. It owns what lives as long as the step: its configuration
+# (the step's override, and the paths its script uses for inputs and outputs),
+# its log, its script file, and the outputs it writes under a temporary name.
+class Step:
+    # Look up and check the definition of step name. Errors in the definition
+    # are not reported as failures of the step.
+    def __init__(self, job, name):
+        self.job = job
+        self.name = name
+        if f"{name}_step" not in job.cfg:
+            raise ConfigurationError(f"step '{name}' is not defined (no variable '{name}_step')")
+        step = job.cfg[f"{name}_step"]
+        if not isinstance(step, dict):
+            raise ConfigurationError(f"step '{name}' is not properly defined")
+        if "override" in step:
+            step_override = step["override"]
+            if not isinstance(step_override, dict):
+                raise ConfigurationError(f"step '{name}' has invalid 'override' setting (" +
+                                         f"{type(step_override)} instead of dictionary)")
         else:
-            raise e
-    finally:
-        # Close the log of the last step, and remove temporary files, including
-        # outputs of a failed step
-        close_log()
-        discard_in_progress()
-        cleanup_tempfiles()
-        atexit.unregister(cleanup_tempfiles)
+            step_override = {}
+        # Within each step, we search for configuration keys first within the
+        # step's override and then in the job's configuration. Configuration
+        # updates are ephemeral, i.e. lost once the step is completed. This is
+        # achieved by putting an empty dictionary which receives all updates as
+        # the first entry of the dictionary chain we use for lookups and updates
+        self.cfg = ChainMap({"step": name}, step_override, job.cfg)
+
+        # Get input and output variables, and step script
+        self.input_names = step["input"] if "input" in step else []
+        self.output_names = step["output"] if "output" in step else []
+        if "script" not in step:
+            raise ConfigurationError(f"step '{name}' has no 'script'")
+        self.script = step["script"]
+
+        # Set by expand_paths()
+        self.input_files = None
+        self.output_files = None
+        self.log_file = None
+        # The log file the step writes, once it was opened, for error messages
+        self.log_written = None
+        # Where the step's output goes: the log file, or the tee process that
+        # writes it, or stdout. close_log() closes the log, so that it is
+        # complete when the step is done.
+        self.stdout = sys.stdout
+        self.log_stream = None
+        self.log_tee = None
+        # Whether inputs are copied to tmp_dir, and outputs created there
+        self.copy_inputs = False
+        self.copy_outputs = False
+        # Map input and output directories to temp directories
+        self.temp_file_dir_map = {}
+        # Outputs that the step writes under a temporary name, mapping the
+        # output to the temporary name. They are renamed when the step
+        # succeeds, and removed when it fails unless --keep is given.
+        self.in_progress = {}
+
+    # Execute the step. Errors are reported as failures of the step.
+    def execute(self):
+        try:
+            self.perform()
+        except Exception as e:
+            raise step_error(self.name, self.log_written, e)
+        finally:
+            # Close the log, and remove outputs of a failed step
+            self.close_log()
+            self.discard_outputs()
+
+    def perform(self):
+        self.expand_paths()
+
+        # Check if the step needs to be executed
+        if self.outputs_exist():
+            # Only write to stdout if we're not running jobs concurrently
+            if not ARGS.quiet:
+                self.write_header(sys.stdout)
+                print(f"    all outputs already exists, skipping step...")
+            return
+
+        # Redirect stdout to the log file. Now that we have a log file, write header
+        self.open_log()
+        self.write_header(self.stdout)
+
+        # Check whether we should copy input files to tmp_dir and read from there,
+        # and whether we should create outputs in tmp_dir and copy from there
+        self.copy_inputs = cfg_bool(self.cfg, "execute_copy_inputs")
+        self.copy_outputs = cfg_bool(self.cfg, "execute_copy_outputs")
+
+        self.bind_inputs()
+        self.bind_outputs()
+        subprocess_failed = self.run_script()
+
+        # In dry mode, we're done
+        if ARGS.dry:
+            return
+
+        self.collect_outputs(subprocess_failed)
+        # If the step failed, outputs written under a temporary name are removed
+        # (or kept, with --keep) by execute()
+        if subprocess_failed is None:
+            self.commit_outputs()
+
+        if ARGS.verbose:
+            if subprocess_failed is None:
+                print(f"    step done.", file=self.stdout)
+            else:
+                print(f"    step failed.", file=self.stdout)
+
+        # Finally, re-raise failed subprocess error we caught earlier
+        if subprocess_failed:
+            raise subprocess_failed
+
+    # Get expanded input and output file names, and the name of the log file
+    # NOTE: Expansion of file names takes place in the *job* context, since the
+    # names are supposed to agree between different steps
+    def expand_paths(self):
+        self.input_files = [expand_var(self.job.cfg, f) for f in self.input_names]
+        self.output_files = [expand_var(self.job.cfg, f) for f in self.output_names]
+        if "log_file" in self.cfg:
+            self.log_file = expand_var(self.cfg, "log_file")
+        else:
+            self.log_file = None
+
+    def outputs_exist(self):
+        return all([os.path.exists(f) for f in self.output_files if f != ""])
+
+    # Write log header listing input and outputs
+    def write_header(self, file):
+        title_name = self.name.upper()
+        print(f"*** {title_name}", file=file)
+
+        # Report input and output files
+        print("    input:", file=file)
+        for f in self.input_files:
+            if f != "":
+                print(f"         - {f}", file=file)
+        print("    output:", file=file)
+        for f in self.output_files:
+            if f != "":
+                print(f"         - {f}", file=file)
+
+        # Report log
+        if self.log_file is not None:
+            print(f"    log: {self.log_file}", file=file)
+
+    def open_log(self):
+        if self.log_file is not None and not ARGS.dry:
+            # Create directory if it does not exist
+            log_dir_name = os.path.dirname(self.log_file)
+            if len(log_dir_name) > 0:
+                os.makedirs(log_dir_name, exist_ok=True)
+            # Only shadow output to stdout if we're not running jobs concurrently
+            self.log_written = self.log_file
+            if ARGS.quiet:
+                self.log_stream = open(self.log_file, "w+", buffering=1)
+            else:
+                self.log_tee = subprocess.Popen(["tee", self.log_file], stdin=subprocess.PIPE,
+                                                text=True, bufsize=1, close_fds=True)
+                self.log_stream = self.log_tee.stdin
+            self.stdout = self.log_stream
+        else:
+            self.stdout = sys.stdout
+
+    def close_log(self):
+        if self.log_stream is not None:
+            try:
+                self.log_stream.close()
+            except BrokenPipeError:
+                # tee is gone, e.g. killed by Ctrl-C
+                pass
+            self.log_stream = None
+        if self.log_tee is not None:
+            self.log_tee.wait()
+            self.log_tee = None
+
+    # Copy input files to tmp and update config accordingly
+    def bind_inputs(self):
+        job_cfg, step_cfg, tempfiles = self.job.cfg, self.cfg, self.job.tempfiles
+        for input_name in self.input_names:
+            # Copy file to tmp dir unless that's where the current version is
+            # NOTE: Expansion happens in the *job* context here. For the input file the
+            # reason is again that the expansion must agree between steps. For the temp file
+            # we could in principle allow step-specific overrides, but then the name of the
+            # temp file would depend on the step which created it, which seems silly.
+            input_file = expand_var(job_cfg, input_name)
+            # Skip inputs which expand to an empty string
+            if input_file == "":
+                step_cfg[input_name] = ""
+                continue
+            if self.copy_inputs and input_name not in tempfiles:
+                # Create a temp file for the input.
+                # Create subdirs in tmp_dir for different inputs to avoid name clashes
+                # should the basename of different input files be the same. But re-use
+                # the same temp dir for input files from the same dir since sometimes
+                # files are expected to be in the same directory (like a BAM file and its
+                # index)
+                input_file_dir = os.path.dirname(input_file)
+                if input_file_dir in self.temp_file_dir_map:
+                    temp_file_dir = self.temp_file_dir_map[input_file_dir]
+                else:
+                    temp_file_dir = os.path.join(self.job.tmp_dir, input_name)
+                    os.makedirs(temp_file_dir, exist_ok=True)
+                    self.temp_file_dir_map[input_file_dir] = temp_file_dir
+                # Build final temp file name and copy data
+                temp_file = os.path.join(temp_file_dir, os.path.basename(input_file))
+                if os.path.isdir(input_file) and not ARGS.dry:
+                    # Copy input directory to temp dir
+                    if ARGS.verbose:
+                        print(f"    copying directory {input_file}", file=self.stdout)
+                        print(f"    to directory {temp_file} ...", file=self.stdout)
+                    shutil.copytree(input_file, temp_file)
+                elif not ARGS.dry:
+                    # Copy input file to temp file
+                    if ARGS.verbose:
+                        print(f"    copying {input_file}", file=self.stdout)
+                        print(f"    to {temp_file} ...", file=self.stdout)
+                    shutil.copyfile(input_file, temp_file)
+                # Future references to this input all re-use the copy we just created
+                tempfiles[input_name] = temp_file
+            # Update path in step-specific cfg
+            if input_name in tempfiles:
+                step_cfg[input_name] = tempfiles[input_name]
+            else:
+                step_cfg[input_name] = input_file
+
+    # Generate temp file names for output files and update config accordingly
+    def bind_outputs(self):
+        job_cfg, step_cfg, tempfiles = self.job.cfg, self.cfg, self.job.tempfiles
+        for output_name in self.output_names:
+            output_file = expand_var(job_cfg, output_name)
+            # Skip outputs which expand to an empty string
+            if output_file == "":
+                step_cfg[output_name] = ""
+                continue
+            # The output file shouldn't already have a tempfile assigned
+            if output_name in tempfiles:
+                temp_file = tempfiles[output_name]
+                raise ExecutionError(f"step output {temp_file} already created by a previous step")
+            # If we're not copying outputs, the step writes the output under a
+            # temporary name next to it, which is renamed once the step succeeds.
+            # So a failed step never leaves an output that looks complete.
+            if not self.copy_outputs:
+                # Create directory
+                dir_name = os.path.dirname(output_file)
+                if len(dir_name) > 0:
+                    os.makedirs(dir_name, exist_ok=True)
+                progress_file = in_progress_name(output_file)
+                if not ARGS.dry:
+                    # Remove leftovers of an earlier failed run
+                    remove_path(progress_file)
+                    self.in_progress[output_file] = progress_file
+                step_cfg[output_name] = progress_file
+                continue
+            # Otherwise, map output file to a file in tmp_dir
+            # Same directory reuse logic as for input files
+            output_file_dir = os.path.dirname(output_file)
+            if output_file_dir in self.temp_file_dir_map:
+                temp_file_dir = self.temp_file_dir_map[output_file_dir]
+            else:
+                temp_file_dir = os.path.join(self.job.tmp_dir, output_name)
+                os.makedirs(temp_file_dir, exist_ok=True)
+                self.temp_file_dir_map[output_file_dir] = temp_file_dir
+            # Build final temp file name
+            temp_file = os.path.join(temp_file_dir, os.path.basename(output_file))
+            # Remove output file should it already exist
+            if os.path.exists(temp_file) and not ARGS.dry:
+                os.remove(temp_file)
+            # Future references to this data all re-use the temporary copy this step creates
+            tempfiles[output_name] = temp_file
+            # Update path in step-specific cfg
+            step_cfg[output_name] = temp_file
+
+    # Write the script file and run it. If we're supposed to keep outputs of
+    # failed steps (--keep), return the error instead of raising it.
+    # NOTE: We use the *step* context in the expansions here, i.e. allow step-specific overrides
+    def run_script(self):
+        step_cfg = self.cfg
+        subprocess_failed = None
+        try:
+            # Create script file
+            shell = expand_var(step_cfg, "shell")
+            (fd, step_cfg["script_file"]) = tempfile.mkstemp(dir=self.job.tmp_dir)
+            with os.fdopen(fd, "w") as f:
+                f.write(f"#!{shell}\n")
+                f.write(expand(self.script, step_cfg))
+            os.chmod(step_cfg["script_file"], 0o755)
+            # Echo script for debugging purposes
+            if ARGS.verbose:
+                print(f"    step script:", file=self.stdout)
+                with open(step_cfg["script_file"], "r") as f:
+                    for l in f.readlines():
+                        l = l.rstrip()
+                        print(f"    | {l}", file=self.stdout)
+
+            # Run script
+            execute_cmd = expand_var(step_cfg, "execute_cmd")
+            if ARGS.verbose:
+                print(f"    executor: {execute_cmd}", file=self.stdout)
+                if not ARGS.dry:
+                    print(f"    running step ...", file=self.stdout)
+            if not ARGS.dry:
+                try:
+                    subprocess.run(execute_cmd, shell=True, executable=shell,
+                                   stdout=self.stdout, stderr=self.stdout, check=True)
+                except Exception as e:
+                    # If we're supposed to keep outputs of failed steps we mustn't raise here
+                    if ARGS.keep:
+                        subprocess_failed = e
+                    else:
+                        raise e
+        finally:
+            if "script_file" in step_cfg:
+                os.remove(step_cfg["script_file"])
+        return subprocess_failed
+
+    # Check that the outputs exist, and copy outputs created in tmp_dir to their
+    # final location. Only complain about missing outputs for steps that succeeded.
+    def collect_outputs(self, subprocess_failed):
+        for output_name in self.output_names:
+            output_file = expand_var(self.job.cfg, output_name)
+            # Skip outputs which expand to an empty string
+            if output_file == "":
+                continue
+            # Just check that the output exists if we're not copying outputs,
+            # it is renamed by commit_outputs() once all outputs are there.
+            if not self.copy_outputs:
+                if not os.path.lexists(self.in_progress[output_file]) and subprocess_failed is None:
+                    raise ExecutionError(f"script did not produce {output_file}")
+                continue
+            # Otherwise, copy output from tmp_dir
+            temp_file = self.job.tempfiles[output_name]
+            if not os.path.exists(temp_file):
+                if subprocess_failed is None:
+                    raise ExecutionError(f"script did not produce {temp_file}")
+                else:
+                    continue
+            if os.path.isdir(temp_file):
+                if ARGS.verbose:
+                    print(f"    copying directory {temp_file}", file=self.stdout)
+                    print(f"    to directory {output_file} ...", file=self.stdout)
+                shutil.copytree(temp_file, output_file)
+            else:
+                if ARGS.verbose:
+                    print(f"    copying {temp_file}", file=self.stdout)
+                    print(f"    to {output_file} ...", file=self.stdout)
+                # Create directory
+                dir_name = os.path.dirname(output_file)
+                if len(dir_name) > 0:
+                    os.makedirs(dir_name, exist_ok=True)
+                # Copy
+                shutil.copy(temp_file, output_file)
+
+    # Rename outputs written under a temporary name, once the step succeeded
+    def commit_outputs(self):
+        for output_file, progress_file in self.in_progress.items():
+            if ARGS.verbose:
+                print(f"    moving {progress_file}", file=self.stdout)
+                print(f"    to {output_file} ...", file=self.stdout)
+            os.replace(progress_file, output_file)
+        self.in_progress.clear()
+
+    # Remove outputs written under a temporary name that were not renamed, i.e.
+    # outputs of a failed step, unless --keep is given
+    def discard_outputs(self):
+        if not ARGS.keep:
+            for progress_file in self.in_progress.values():
+                remove_path(progress_file)
+        self.in_progress.clear()
 
 def main():
     global ARGS, CFG, CFG_CMDLINE, TARGETS
@@ -752,7 +808,7 @@ def main():
                     raise ArgumentError(f"invalid target {target}")
                 if not ARGS.quiet:
                     print(f'=== TARGET: {target}')
-                for r in POOL.map(execute_job, [ t['job'] for t in TARGETS[target] ]):
+                for r in POOL.map(Job.run, [ Job(t['job']) for t in TARGETS[target] ]):
                     if isinstance(r, Interrupted):
                         error_code = 1
                     elif isinstance(r, Exception):
@@ -762,7 +818,7 @@ def main():
                     print(f'=== COMPLETED TARGET: {target}')
         else:
             ARGS.catch = False
-            execute_job({})
+            Job({}).run()
     except Interrupted:
         pass
     except Exception as e:
