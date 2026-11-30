@@ -51,6 +51,15 @@ no outputs at all are therefore always skipped. If a step finishes without
 creating all its outputs, the job fails. An output variable whose value is empty
 (`''`) is ignored, which is how optional outputs are switched off.
 
+While a step runs, its outputs have a temporary name in the same directory:
+`{bam_file}` in the script stands for `.../.in-progress.S.bam` instead of
+`.../S.bam`. When the step succeeds, arubaito renames the outputs to their real
+names. When it fails, it deletes them (with `--keep`, it leaves them under the
+temporary name for inspection). So a failed step never leaves an output that
+looks finished, and the next run runs it again. Scripts must therefore always
+use the output variables, never build output paths themselves. Files a tool
+writes next to an output (named after the temporary name) are not renamed.
+
 The variable `steps` lists the steps a job runs, in that order. Like any other
 variable, it can be set globally, per target or per job, or on the command line
 with `--steps map,mapstats`. Steps run in exactly the listed order; arubaito does
@@ -274,7 +283,8 @@ on copies in `tmp_dir` instead:
   nodes at all.
 
 With copying enabled, a placeholder like `{bam_file}` in a script refers to the
-copy in `tmp_dir`, not to the final location. Scripts must therefore always use
+copy in `tmp_dir`, not to the final location, and outputs are copied instead of
+renamed. Scripts must therefore always use
 the variables, never build file paths themselves. Later steps of the same job
 reuse copies that already exist.
 

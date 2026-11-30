@@ -170,9 +170,15 @@ clusters are not supported):
   engine copies them to their final location afterwards. Later steps of the same
   job read the temp copy. (Default in `mfa_pipeline.yaml`, for result storage
   that is read-only on compute nodes.)
+* `execute_copy_outputs: False` — scripts write each output under a temporary
+  name next to it, `<dir>/.in-progress.<name>` (keeping the extension, which
+  some tools use to choose the format). After the step succeeds the engine
+  renames them with `os.replace`; when it fails it deletes them, or with `--keep`
+  leaves them under the temporary name. A leftover temporary file from an
+  earlier run is deleted before the step. Files a tool writes next to an output
+  are not renamed.
 * The skip rule always uses the canonical paths. The existence check after a
-  step uses the temp copy of each output when `execute_copy_outputs` is set, and
-  the canonical path otherwise.
+  step uses the temp copy or the temporary name of each output.
 * Both flags may also be set per step via `override`.
 
 ## 4. Targets and jobs
@@ -237,7 +243,7 @@ list, and the arguments after it are rejected as "unrecognized arguments"
 | `--quiet` / `--no-quiet` | don't echo logs to stdout |
 | `--dry` | print step headers, do not run scripts (still creates tmp/output dirs) |
 | `--catch` / `--no-catch` | continue with other jobs after a failure (default on when targets are given) |
-| `--keep` | on failure, still copy produced outputs out of `tmp_dir` |
+| `--keep` | on failure, still copy produced outputs out of `tmp_dir` (with `execute_copy_outputs`), or leave them under their temporary `.in-progress.` name (without) |
 | `--verbose` | log copies, the expanded script and the executor command |
 | `--steps a,b` | override `steps` |
 

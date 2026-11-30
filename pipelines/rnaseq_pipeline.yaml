@@ -39,3 +39,4 @@ genecounts_step:
       --tmpDir "{tmp_dir}" \
       -o "{genecounts_file}" \
       "{bam_file}"
+    rm -f "{genecounts_file}.summary"

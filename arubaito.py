@@ -257,6 +257,20 @@ def add_target(tdef, tpath=[], tcfg=None):
     else:
         raise ConfigurationError(f"target '{'/'.join(tpath)}' should be a list or a dictionary but found {type(tdef)}")
 
+# Name under which a step writes output path until it succeeds. It is in the same
+# directory, so it can be renamed cheaply, and keeps the extension, which some
+# tools use to choose the format (e.g. whether to compress)
+def in_progress_name(path):
+    dir_name, base_name = os.path.split(path)
+    return os.path.join(dir_name, f".in-progress.{base_name}")
+
+# Remove a file or directory if it exists
+def remove_path(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.remove(path)
+
 # Wrap error e, raised while running step step_name, in an error that names the
 # step, and the step's log file if one was written
 def step_error(step_name, log_file, e):
@@ -288,6 +302,16 @@ def execute_job(job):
     # The step that is running, and the log file it writes, for error messages
     current_step = None
     current_log = None
+
+    # Outputs of the running step that it writes under a temporary name, mapping
+    # the output to the temporary name. They are renamed when the step succeeds,
+    # and removed when it fails unless --keep is given.
+    in_progress = {}
+    def discard_in_progress():
+        if not ARGS.keep:
+            for progress_file in in_progress.values():
+                remove_path(progress_file)
+        in_progress.clear()
 
     # The log file the running step writes, or the tee process that writes it.
     # close_log() closes it, so that the log is complete when the step is done.
@@ -471,13 +495,20 @@ def execute_job(job):
                 if output_name in tempfiles:
                     temp_file = tempfiles[output_name]
                     raise ExecutionError(f"step output {temp_file} already created by a previous step")
-                # Just make sure the output directory exists if we're not copying outputs
+                # If we're not copying outputs, the step writes the output under a
+                # temporary name next to it, which is renamed once the step succeeds.
+                # So a failed step never leaves an output that looks complete.
                 if not execute_copy_outputs:
-                    step_cfg[output_name] = output_file
                     # Create directory
                     dir_name = os.path.dirname(output_file)
                     if len(dir_name) > 0:
                         os.makedirs(dir_name, exist_ok=True)
+                    progress_file = in_progress_name(output_file)
+                    if not ARGS.dry:
+                        # Remove leftovers of an earlier failed run
+                        remove_path(progress_file)
+                        in_progress[output_file] = progress_file
+                    step_cfg[output_name] = progress_file
                     continue
                 # Otherwise, map output file to a file in tmp_dir
                 # Same directory reuse logic as for input files
@@ -547,12 +578,12 @@ def execute_job(job):
                 # Skip outputs which expand to an empty string
                 if output_file == "":
                     continue
-                # Just check that the output exists if we're not copying outputs
-                # Only comply about missing ouputs for targets that succeeded
+                # Just check that the output exists if we're not copying outputs,
+                # it is renamed below once all outputs are there.
+                # Only complain about missing outputs for targets that succeeded
                 if not execute_copy_outputs:
-                    if not os.path.exists(output_file) and subprocess_failed is None:
+                    if not os.path.lexists(in_progress[output_file]) and subprocess_failed is None:
                         raise ExecutionError(f"script did not produce {output_file}")
-                    # TODO: If the subprocess failed and ARGS.keep is not set, should we remove?
                     continue
                 # Otherwise, copy output from tmp_dir
                 # Only complain about missing ouputs for targets that succeeded
@@ -578,6 +609,16 @@ def execute_job(job):
                     # Copy
                     shutil.copy(temp_file, output_file)
 
+            # Rename outputs written under a temporary name, now that the step
+            # succeeded. If it failed, they are removed (or kept, with --keep) below.
+            if subprocess_failed is None:
+                for output_file, progress_file in in_progress.items():
+                    if ARGS.verbose:
+                        print(f"    moving {progress_file}", file=step_stdout)
+                        print(f"    to {output_file} ...", file=step_stdout)
+                    os.replace(progress_file, output_file)
+                in_progress.clear()
+
             if ARGS.verbose:
                 if subprocess_failed is None:
                     print(f"    step done.", file=step_stdout)
@@ -595,8 +636,10 @@ def execute_job(job):
         else:
             raise e
     finally:
-        # Close the log of the last step, and remove temporary files
+        # Close the log of the last step, and remove temporary files, including
+        # outputs of a failed step
         close_log()
+        discard_in_progress()
         cleanup_tempfiles()
         atexit.unregister(cleanup_tempfiles)
 

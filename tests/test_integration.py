@@ -69,7 +69,7 @@ def test_paired_end_from_sra_and_refseq(tmp_path, seed, mock_env):
                          inputs=[sra / f"{accession}.sra"])
         check_output(out / f"{sample}.bam", seed, "samtools",
                      ["sort", "--threads", "2", "-m", "8192M", "-T", f"{tmp}/{sample}.samtools-sort.", "-O", "BAM",
-                      "-l", "7", "-o", f"{tmp}/*/{sample}.bam.in-progress", "-"],
+                      "-l", "7", "-o", f"{tmp}/*/{sample}.bam", "-"],
                      stdin=dict(tool="bwa",
                                 args=["mem", "-t", "2", "-v", "1", f"{tmp}/*/GCF_1.fna.bwaidx/index",
                                       f"{tmp}/{sample}.r1.pipe", f"{tmp}/{sample}.r2.pipe"],
@@ -177,7 +177,7 @@ def test_single_end_without_reference(tmp_path, seed, mock_env):
     check_record(records[1], seed, "fasterq-dump", ["--split-3", "SRR2"])
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{T}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index", f"{T}/S.r.pipe"],
                             inputs=[d / "genome.fasta.bwaidx/index.mockidx", (f"{T}/S.r.pipe", fq / "S.fastq.gz")]))
@@ -240,7 +240,7 @@ def test_rnaseq(tmp_path, seed, mock_env):
 
     check_output(out / "rna.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{T}/rna.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/rna.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/rna.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{T}/rna.r1.pipe", f"{T}/rna.r2.pipe"],
@@ -249,13 +249,12 @@ def test_rnaseq(tmp_path, seed, mock_env):
                                     (f"{T}/rna.r2.pipe", fq / "rna_r2.fastq.gz")]))
     check_output(out / "rna.stats", seed, "mapping_statistics.py", [f"{out}/rna.bam", f"{out}/rna.stats"],
                  inputs=[out / "rna.bam"])
-    for path in [out / "rna.genecounts.tab", out / "rna.genecounts.tab.summary"]:
-        check_output(path, seed, "featureCounts",
-                     ["-T", "4", "-p", "--countReadPairs", "-s", "2", "-Q", "10", "-B", "-C", "-P",
-                      "-d", "50", "-D", "1250", "-O", "-F", "GTF", "-t", "gene", "-g", "ID", "-f",
-                      "--extraAttributes", "gene,gene_synonym,Dbxref,gene_biotype", "-a", f"{d}/genome.gff",
-                      "--tmpDir", T, "-o", f"{out}/rna.genecounts.tab", f"{out}/rna.bam"],
-                     inputs=[d / "genome.gff", out / "rna.bam"])
+    check_output(out / "rna.genecounts.tab", seed, "featureCounts",
+                 ["-T", "4", "-p", "--countReadPairs", "-s", "2", "-Q", "10", "-B", "-C", "-P",
+                  "-d", "50", "-D", "1250", "-O", "-F", "GTF", "-t", "gene", "-g", "ID", "-f",
+                  "--extraAttributes", "gene,gene_synonym,Dbxref,gene_biotype", "-a", f"{d}/genome.gff",
+                  "--tmpDir", T, "-o", f"{out}/rna.genecounts.tab", f"{out}/rna.bam"],
+                 inputs=[d / "genome.gff", out / "rna.bam"])
 
 
 def test_example_dataset(tmp_path, seed, mock_env):
@@ -285,7 +284,7 @@ def test_example_dataset(tmp_path, seed, mock_env):
         T = f"{tmp_path}/tmp/{sample}-*"
         check_output(out / f"{sample}.bam", seed, "samtools",
                      ["sort", "--threads", "32", "-m", "512M", "-T", f"{T}/{sample}.samtools-sort.", "-O", "BAM",
-                      "-l", "7", "-o", f"{out}/{sample}.bam.in-progress", "-"],
+                      "-l", "7", "-o", f"{out}/{sample}.bam", "-"],
                      stdin=dict(tool="bwa",
                                 args=["mem", "-t", "32", "-v", "1", f"{data}/genome.fasta.bwaidx/index",
                                       f"{T}/{sample}.r.pipe"],

@@ -73,7 +73,7 @@ def test_map_paired_gz(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{tmp}/S.r1.pipe", f"{tmp}/S.r2.pipe"],
@@ -83,7 +83,7 @@ def test_map_paired_gz(tmp_path, seed, mock_env):
     check_output(out / "S.bai", seed, "samtools",
                  ["index", "-@", "4", f"{out}/S.bam", f"{out}/S.bai"],
                  inputs=[out / "S.bam"])
-    assert not os.path.exists(f"{out}/S.bam.in-progress")
+    assert not os.path.exists(f"{out}/.in-progress.S.bam")
 
 
 def test_map_paired_bz2(tmp_path, seed, mock_env):
@@ -100,7 +100,7 @@ def test_map_paired_bz2(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{tmp}/S.r1.pipe", f"{tmp}/S.r2.pipe"],
@@ -126,7 +126,7 @@ def test_map_paired_uncompressed(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{tmp}/S.r1.pipe", f"{tmp}/S.r2.pipe"],
@@ -151,7 +151,7 @@ def test_map_paired_memory_and_cores(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "8", "-m", "256M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "8", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{tmp}/S.r1.pipe", f"{tmp}/S.r2.pipe"],
@@ -176,7 +176,7 @@ def test_map_paired_copy_outputs(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{tmp}/bam_file/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{tmp}/bam_file/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{tmp}/S.r1.pipe", f"{tmp}/S.r2.pipe"],
@@ -201,7 +201,7 @@ def test_map_paired_copy_inputs(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1",
                                   f"{tmp}/genome_index_dir/genome.fasta.bwaidx/index",
@@ -228,7 +228,7 @@ def test_map_single_gz(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{tmp}/S.r.pipe"],
@@ -251,7 +251,7 @@ def test_map_single_bz2(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{tmp}/S.r.pipe"],
@@ -274,7 +274,7 @@ def test_map_single_uncompressed(tmp_path, seed, mock_env):
 
     check_output(out / "S.bam", seed, "samtools",
                  ["sort", "--threads", "4", "-m", "4096M", "-T", f"{tmp}/S.samtools-sort.", "-O", "BAM",
-                  "-l", "7", "-o", f"{out}/S.bam.in-progress", "-"],
+                  "-l", "7", "-o", f"{out}/S.bam", "-"],
                  stdin=dict(tool="bwa",
                             args=["mem", "-t", "4", "-v", "1", f"{d}/genome.fasta.bwaidx/index",
                                   f"{tmp}/S.r.pipe"],
@@ -920,13 +920,12 @@ def test_genecounts(tmp_path, seed, mock_env):
                      f"genome_file={d}/genome.fasta", f"gff_file={d}/genome.gff", env=mock_env, cwd=tmp_path)
     assert r.returncode == 0
 
-    for path in [out / "S.genecounts.tab", out / "S.genecounts.tab.summary"]:
-        check_output(path, seed, "featureCounts",
-                     ["-T", "4", "-p", "--countReadPairs", "-s", "2", "-Q", "10", "-B", "-C", "-P",
-                      "-d", "50", "-D", "1250", "-O", "-F", "GTF", "-t", "gene", "-g", "ID", "-f",
-                      "--extraAttributes", "gene,gene_synonym,Dbxref,gene_biotype", "-a", f"{d}/genome.gff",
-                      "--tmpDir", f"{tmp_path}/tmp/S-*", "-o", f"{out}/S.genecounts.tab", f"{out}/S.bam"],
-                     inputs=[d / "genome.gff", out / "S.bam"])
+    check_output(out / "S.genecounts.tab", seed, "featureCounts",
+                 ["-T", "4", "-p", "--countReadPairs", "-s", "2", "-Q", "10", "-B", "-C", "-P",
+                  "-d", "50", "-D", "1250", "-O", "-F", "GTF", "-t", "gene", "-g", "ID", "-f",
+                  "--extraAttributes", "gene,gene_synonym,Dbxref,gene_biotype", "-a", f"{d}/genome.gff",
+                  "--tmpDir", f"{tmp_path}/tmp/S-*", "-o", f"{out}/S.genecounts.tab", f"{out}/S.bam"],
+                 inputs=[d / "genome.gff", out / "S.bam"])
 
 
 def test_genecounts_nan_insert(tmp_path, seed, mock_env):

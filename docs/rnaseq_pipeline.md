@@ -96,9 +96,8 @@ Counts fragments overlapping each `gene` feature of the annotation.
   program call, and has a header line with the columns `Geneid`, `Chr`, `Start`,
   `End`, `Strand`, `Length`, then the extra attributes `gene`, `gene_synonym`,
   `Dbxref`, `gene_biotype`, and a last column with the count (named after the
-  BAM file). featureCounts also writes `{genecounts_file}.summary`, with the
-  numbers of assigned and unassigned fragments by reason. The pipeline does not
-  track this file.
+  BAM file). featureCounts also writes a summary of assigned and unassigned
+  fragments to `{genecounts_file}.summary`; the step deletes it.
 
 Counting rules (featureCounts options): pairs are counted as fragments
 (`-p --countReadPairs`), reverse-stranded (`-s 2`), with mapping quality ≥ 10

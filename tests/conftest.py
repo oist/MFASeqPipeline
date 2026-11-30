@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import os
 import random
+import re
 import subprocess
 import sys
 
@@ -112,7 +113,16 @@ def seeded_hash(seed, path):
     return hmac.new(str(seed).encode(), data, hashlib.sha256).hexdigest()
 
 
+def final_names(text):
+    """Steps write their outputs as .in-progress.<name>, which arubaito renames to
+    <name> when the step succeeds (test_engine.py checks this). Records contain
+    the names the tools saw; this maps them to the final names, so that tests can
+    describe command lines with the final names."""
+    return re.sub(r"(^|/)\.in-progress\.", r"\1", text, flags=re.MULTILINE)
+
+
 def parse_record(text):
+    text = final_names(text)
     rec = {"tool": None, "args": [], "seed": None, "inputs": [], "stdin_hash": None,
            "stdin": [], "extra": {}}
     for line in text.splitlines():
