@@ -145,7 +145,9 @@ pipeline run locally or on an HPC cluster.
      script file) must be visible from there.
 3. stdout/stderr go to `log_file` if defined (expanded per step; default in
    `mfa_pipeline.yaml`: `{out_dir}/{target_label}.{step}{log_label}.log`), and
-   are additionally `tee`d to the terminal unless `--quiet`.
+   are additionally `tee`d to the terminal unless `--quiet`. The log is closed
+   (and `tee` waited for) when the step ends, so it is complete before the next
+   step starts.
 4. Each log starts with a header listing the step, its inputs, outputs and log.
 
 ### Temp-dir staging (cluster support)

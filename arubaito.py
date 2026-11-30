@@ -289,6 +289,19 @@ def execute_job(job):
     current_step = None
     current_log = None
 
+    # The log file the running step writes, or the tee process that writes it.
+    # close_log() closes it, so that the log is complete when the step is done.
+    log_stream = None
+    log_tee = None
+    def close_log():
+        nonlocal log_stream, log_tee
+        if log_stream is not None:
+            log_stream.close()
+            log_stream = None
+        if log_tee is not None:
+            log_tee.wait()
+            log_tee = None
+
     try:
         # Create temporary directory for job. Its name starts with tmp_dir, so
         # a tmp_dir without a directory part creates it in the current directory.
@@ -301,6 +314,7 @@ def execute_job(job):
 
         # Execute steps
         for step_name in cfg_get(job_cfg, "steps"):
+            close_log()
             current_step, current_log = None, None
             # Within each step, we search for configuration keys first within the
             # step's 'cfg' entry and then at the configuration root. Configuration
@@ -378,10 +392,12 @@ def execute_job(job):
                 # Only shadow output to stdout if we're not running jobs concurrently
                 current_log = log_file
                 if ARGS.quiet:
-                    step_stdout = open(log_file, "w+", buffering=1)
+                    log_stream = open(log_file, "w+", buffering=1)
                 else:
-                    step_stdout = subprocess.Popen(["tee", log_file], stdin=subprocess.PIPE,
-                                                   text=True, bufsize=1, close_fds=True).stdin
+                    log_tee = subprocess.Popen(["tee", log_file], stdin=subprocess.PIPE,
+                                               text=True, bufsize=1, close_fds=True)
+                    log_stream = log_tee.stdin
+                step_stdout = log_stream
             else:
                 step_stdout = sys.stdout
 
@@ -579,7 +595,8 @@ def execute_job(job):
         else:
             raise e
     finally:
-        # Remove temporary files
+        # Close the log of the last step, and remove temporary files
+        close_log()
         cleanup_tempfiles()
         atexit.unregister(cleanup_tempfiles)
 
