@@ -723,102 +723,120 @@ class Step:
                 remove_path(progress_file)
         self.in_progress.clear()
 
+# Parse the command line. The parser cannot actually distinguish between targets
+# and configuration overrides, and thus puts all extra arguments in targets, see
+# apply_targets_and_settings().
+def parse_command_line():
+    global ARGS
+    ARGS = parser.parse_args()
+
+    if ARGS.quiet is None:
+        ARGS.quiet = (ARGS.jobs > 1)
+
+    if ARGS.catch is None:
+        ARGS.catch = (len(ARGS.targets) > 0)
+
+# Split ARGS.targets into actual targets and settings, and put the settings and
+# --steps into CFG_CMDLINE, the command-line cfg overrides
+def apply_targets_and_settings():
+    global CFG_CMDLINE
+    CFG_CMDLINE = {}
+
+    # Steps is special-cased to support comma-separated lists
+    if ARGS.steps is not None:
+        CFG_CMDLINE["steps"] = ARGS.steps
+
+    targets_or_settings = ARGS.targets
+    in_targets = True
+    ARGS.targets = []
+    ARGS.settings = []
+    for i in range(0, len(targets_or_settings)):
+        arg = targets_or_settings[i]
+        in_targets = in_targets and "=" not in arg
+        if in_targets:
+            if arg == "all":
+                if not CFG.get("targets"):
+                    raise ArgumentError("target 'all' requested, but the configuration defines no targets")
+                ARGS.targets.extend(CFG["targets"].keys())
+            else:
+                ARGS.targets.append(arg)
+        else:
+            key_value = arg.split("=", maxsplit=1)
+            if len(key_value) < 2:
+                raise ArgumentError(f"invalid argument {arg}, must be of the form KEY=VALUE")
+            try:
+                key, value = key_value[0], yaml.safe_load(io.StringIO(key_value[1]))
+            except yaml.YAMLError as e:
+                raise ArgumentError(f"invalid YAML syntax in: {key_value[0]}={key_value[1]}\n{e}") from e
+            CFG_CMDLINE[key] = value
+
+# Build the list of targets
+def build_targets():
+    global TARGETS
+    TARGETS = {}
+    if "targets" in CFG:
+        add_targets(CFG["targets"])
+
+# List all targets and their jobs (--list-targets)
+def list_targets():
+    for tname, tgts in TARGETS.items():
+        print(f'=== TARGET: {tname}')
+        for tgt in tgts:
+            tjob, tpath = tgt["job"], tgt["path"]
+            first = True
+            for n, v in tjob.items():
+                print(f'  {"-" if first else " "} {n}: {v}')
+                first = False
+
+# Execute all jobs in the targets given on the command line, return the exit code
+def run_targets():
+    error_code = 0
+    POOL = concurrent.futures.ThreadPoolExecutor(max_workers=ARGS.jobs)
+    for target in ARGS.targets:
+        if STOP.is_set():
+            break
+        if target not in TARGETS:
+            raise ArgumentError(f"invalid target {target}")
+        if not ARGS.quiet:
+            print(f'=== TARGET: {target}')
+        for r in POOL.map(Job.run, [ Job(t['job']) for t in TARGETS[target] ]):
+            if isinstance(r, Interrupted):
+                error_code = 1
+            elif isinstance(r, Exception):
+                print(f'JOB FAILED: {r}')
+                error_code = 1
+        if not ARGS.quiet:
+            print(f'=== COMPLETED TARGET: {target}')
+    return error_code
+
 def main():
-    global ARGS, CFG, CFG_CMDLINE, TARGETS
+    global CFG
 
     # Make output unbuffered
     sys.stdout = io.TextIOWrapper(open(sys.stdout.fileno(), 'wb', 0), write_through=True)
 
     error_code = 0
     try:
-        # Parse arguments
-        # NOTE: The parser cannot actually distinguish between target and
-        # configuration overrides, and thus puts all extra arguments in targets.
-        # We thus must split the targets manually into actual targets and seettings.
-        ARGS = parser.parse_args()
-
-        if ARGS.quiet is None:
-            ARGS.quiet = (ARGS.jobs > 1)
-        
-        if ARGS.catch is None:
-            ARGS.catch = (len(ARGS.targets) > 0)
+        parse_command_line()
 
         # On Ctrl-C, let running steps end and start no new ones (see STOP)
         signal.signal(signal.SIGINT, handle_sigint)
 
-        # Load config
         CFG = load_config(ARGS.config)
-    
-        # Command-line cfg overrides
-        CFG_CMDLINE = {}
-    
-        # Steps is special-cased to support comma-separated lists
-        if ARGS.steps is not None:
-            CFG_CMDLINE["steps"] = ARGS.steps
+        apply_targets_and_settings()
+        build_targets()
 
-        # Split ARGS.targets into actual targets and settings, apply setting to config
-        targets_or_settings = ARGS.targets
-        in_targets = True
-        ARGS.targets = []
-        ARGS.settings = []
-        for i in range(0, len(targets_or_settings)):
-            arg = targets_or_settings[i]
-            in_targets = in_targets and "=" not in arg
-            if in_targets:
-                if arg == "all":
-                    if not CFG.get("targets"):
-                        raise ArgumentError("target 'all' requested, but the configuration defines no targets")
-                    ARGS.targets.extend(CFG["targets"].keys())
-                else:
-                    ARGS.targets.append(arg)
-            else:
-                key_value = arg.split("=", maxsplit=1)
-                if len(key_value) < 2:
-                    raise ArgumentError(f"invalid argument {arg}, must be of the form KEY=VALUE")
-                try:
-                    key, value = key_value[0], yaml.safe_load(io.StringIO(key_value[1]))
-                except yaml.YAMLError as e:
-                    raise ArgumentError(f"invalid YAML syntax in: {key_value[0]}={key_value[1]}\n{e}") from e
-                CFG_CMDLINE[key] = value
-
-        # Build list of targets
-        TARGETS = {}
-        if "targets" in CFG:
-            add_targets(CFG["targets"])
-    
         # List targets if requested and exit
         if ARGS.list_targets:
-            for tname, tgts in TARGETS.items():
-                print(f'=== TARGET: {tname}')
-                for tgt in tgts:
-                    tjob, tpath = tgt["job"], tgt["path"]
-                    first = True
-                    for n, v in tjob.items():
-                        print(f'  {"-" if first else " "} {n}: {v}')
-                        first = False
+            list_targets()
             sys.exit(0)
 
-        # Execute all jobs in target
         if len(ARGS.targets) > 0:
-            POOL = concurrent.futures.ThreadPoolExecutor(max_workers=ARGS.jobs)
-            for target in ARGS.targets:
-                if STOP.is_set():
-                    break
-                if target not in TARGETS:
-                    raise ArgumentError(f"invalid target {target}")
-                if not ARGS.quiet:
-                    print(f'=== TARGET: {target}')
-                for r in POOL.map(Job.run, [ Job(t['job']) for t in TARGETS[target] ]):
-                    if isinstance(r, Interrupted):
-                        error_code = 1
-                    elif isinstance(r, Exception):
-                        print(f'JOB FAILED: {r}')
-                        error_code = 1
-                if not ARGS.quiet:
-                    print(f'=== COMPLETED TARGET: {target}')
+            error_code = run_targets()
         else:
-            ARGS.catch = False
-            Job({}).run()
+            # Without targets, run a single job with the global configuration,
+            # and don't catch its failure
+            Job({}).execute()
     except Interrupted:
         pass
     except Exception as e:
