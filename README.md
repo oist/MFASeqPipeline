@@ -33,7 +33,7 @@ PyTorch, gnuplot, …). First download the environment file and create and
 activate the environment:
 
 ```bash
-curl -O https://raw.githubusercontent.com/oist/MFASeqPipeline/master/env.yaml
+curl -O https://raw.githubusercontent.com/oist/MFASeqPipeline/latest-release/env.yaml
 ```
 
 ```bash
@@ -47,10 +47,13 @@ conda activate mfa_pipeline
 Then install MFASeqPipeline into it:
 
 ```bash
-pip install git+https://github.com/oist/MFASeqPipeline.git
+pip install git+https://github.com/oist/MFASeqPipeline.git@latest-release
 ```
 
-This installs the command `arubaito` together with all pipelines. The pipelines
+This installs the command `arubaito` together with all pipelines. The tag
+`latest-release` always points to the most recent release; to install the
+development version instead, replace `latest-release` with `master` in this
+command and in the URL of `env.yaml` above. The pipelines
 are found inside the installed package, so project files can live in any
 directory. Run `arubaito` from the directory that contains your project file.
 
@@ -61,8 +64,10 @@ the environment from it, and run `arubaito.py` from the checkout directly. Clone
 the repository together with its submodule VeloGP:
 
 ```bash
-git clone --recurse-submodules https://github.com/oist/MFASeqPipeline.git
+git clone --recurse-submodules --branch latest-release https://github.com/oist/MFASeqPipeline.git
 ```
+
+Leave out `--branch latest-release` to get the development version.
 
 ```bash
 conda env create -f MFASeqPipeline/env.yaml
