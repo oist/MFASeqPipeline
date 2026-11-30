@@ -606,7 +606,7 @@ def main():
                     raise ArgumentError(f"invalid argument {arg}, must be of the form KEY=VALUE")
                 try:
                     key, value = key_value[0], yaml.safe_load(io.StringIO(key_value[1]))
-                except yaml.parser.ParserError as e:
+                except yaml.YAMLError as e:
                     raise ArgumentError(f"invalid YAML syntax in: {key_value[0]}={key_value[1]}\n{e}") from e
                 CFG_CMDLINE[key] = value
 

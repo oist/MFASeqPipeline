@@ -215,7 +215,8 @@ targets:
 * `all` expands to all **top-level** target names.
 * With no target, a single job runs with only the global configuration.
 * Everything from the first `KEY=VALUE` argument on is a setting override;
-  values are parsed as YAML (`windowsize=5000`, `steps=[map]`).
+  values are parsed as YAML (`windowsize=5000`, `steps=[map]`), and a value that
+  is not valid YAML is an error.
 
 ### Options
 
