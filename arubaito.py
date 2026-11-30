@@ -52,8 +52,7 @@ parser.add_argument("targets", nargs="*", metavar="target_group",
 parser.add_argument("settings", nargs="*", metavar="KEY=VALUE",
                     help="override config file settings")
 
-ARUBAITO_DIR = os.path.dirname(os.path.realpath(__file__))
-CFG_SEARCHPATH = [ "./", os.path.join(ARUBAITO_DIR, "pipelines"), ARUBAITO_DIR ]
+CFG_SEARCHPATH = [ "./", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines") ]
 
 # Set later
 CFG = None
@@ -68,20 +67,20 @@ def load_config(name):
     name = name if not name.endswith(".yaml") else name[0:-5]
     # Locate file on search path
     file_path = None
-    file_dir = None
     for dir in CFG_SEARCHPATH:
-        file_path = os.path.join(dir, file_name)
-        if os.path.exists(file_path):
-            file_dir = dir
+        candidate = os.path.join(dir, file_name)
+        if os.path.exists(candidate):
+            file_path = candidate
             break
-    if file_dir is None:
+    if file_path is None:
         raise ConfigurationError(f"unable to location configuration file {file_name}")
     # Load configuration
     with open(file_path, "r") as cfg_file:
         cfg = yaml.safe_load(cfg_file)
         # Set _<name>_dir to the directory that contains the configuration file,
-        # this allows pipelines to refer to tools by a relative path
-        cfg[f"_{name}_dir"] = file_dir
+        # this allows pipelines to refer to tools by a relative path. If the
+        # configuration was given as a path, <name> is the file's base name.
+        cfg[f"_{os.path.basename(name)}_dir"] = os.path.dirname(file_path)
     # Recursively load configurations listed in "use"
     if "use" in cfg:
         base_names = cfg["use"]

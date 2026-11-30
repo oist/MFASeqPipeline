@@ -12,7 +12,7 @@ import os
 
 import yaml
 
-from conftest import (MOCK_PIPELINE, check_output, check_record, read_text, run_arubaito,
+from conftest import (MOCK_PIPELINE, REPO, check_output, check_record, read_text, run_arubaito,
                       write_growthrates, write_seed)
 
 NCBI_URL = ("https://api.ncbi.nlm.nih.gov/datasets/v2/genome/accession/GCF_1/download?"
@@ -259,7 +259,7 @@ def test_rnaseq(tmp_path, seed, mock_env):
 
 
 def test_example_dataset(tmp_path, seed, mock_env):
-    """Run the shipped example_dataset.yaml, with its placeholder paths replaced on the command line."""
+    """Run the shipped examples/example_dataset.yaml, with its placeholder paths replaced on the command line."""
     data, out, meta = tmp_path / "data", tmp_path / "results", tmp_path / "meta"
     write_seed(data / "genome.fasta", seed)
     write_seed(data / "genome.gff", seed)
@@ -270,7 +270,7 @@ def test_example_dataset(tmp_path, seed, mock_env):
     for sample in samples:
         write_seed(data / f"{sample}.fastq.gz", seed)
 
-    r = run_arubaito("example_dataset", "genome", "stationary", "exponential",
+    r = run_arubaito(os.path.join(REPO, "examples", "example_dataset.yaml"), "genome", "stationary", "exponential",
                      f"_mfa_pipeline_dir={MOCK_PIPELINE}", f"read_file='{data}/{{sample}}.fastq.gz'",
                      f"meta_dir={meta}", f"out_dir={out}", f"tmp_dir='{tmp_path}/tmp/{{target_label}}-'",
                      f"genome_file={data}/genome.fasta", f"gff_file={data}/genome.gff",

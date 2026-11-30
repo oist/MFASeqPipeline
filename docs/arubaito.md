@@ -113,16 +113,15 @@ use:
 ```
 
 * Files are looked up in the current directory first, then in the directory
-  `pipelines/` next to `arubaito.py`, which contains all pipelines, and finally
-  next to `arubaito.py` itself. When MFASeqPipeline is installed with pip, that
-  is the installed package.
+  `pipelines/` next to `arubaito.py`, which contains all pipelines. When
+  MFASeqPipeline is installed with pip, that is inside the installed package.
 * The including file wins over the files it uses, and **earlier entries in the
   list win over later ones**. Above, `refseq_pipeline`'s `genome_file` replaces
   `mfa_pipeline`'s.
 * Merging happens at the top level only: redefining `map_step` replaces the
   whole step, and redefining `targets` replaces all targets.
 * For each loaded file `<name>.yaml`, the variable `_<name>_dir` holds the directory
-  it was found in, e.g. `_mfa_pipeline_dir`.
+  that contains it, e.g. `_mfa_pipeline_dir`.
 
 ## Targets
 

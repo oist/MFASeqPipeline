@@ -16,10 +16,10 @@ arubaito [options] CONFIG [TARGET ...] [KEY=VALUE ...]      # installed with pip
 
 ## 1. Configuration files and `use`
 
-* `CONFIG` is a name (`example_dataset`) or file (`example_dataset.yaml`). Files
-  are searched in `./` (the current directory) first, then in `pipelines/` and
-  finally in the directory containing `arubaito.py` (for a pip install, the
-  installed package `mfaseq_pipeline`, which also contains `pipelines/`; see
+* `CONFIG` is a name (`myproject`), file (`myproject.yaml`) or path
+  (`examples/example_dataset.yaml`). Files are searched in `./` (the current
+  directory) first, then in the directory `pipelines/` next to `arubaito.py`
+  (for a pip install, inside the installed package `mfaseq_pipeline`; see
   section 8). The same search applies to every `use` entry.
 * `use: name` or `use: [name1, name2]` loads other configs recursively and merges
   them with a **shallow, top-level** dict update:
@@ -28,14 +28,15 @@ arubaito [options] CONFIG [TARGET ...] [KEY=VALUE ...]      # installed with pip
     defined in both `a` and `b` comes from `a`).
   * Shallow means a top-level key is replaced wholesale — e.g. redefining
     `map_step` replaces the whole step, redefining `targets` replaces all targets.
-* For every loaded file `<name>.yaml` the engine sets `_<name>_dir` to the search
-  directory where it was found (e.g. `_mfa_pipeline_dir`). Pipelines use this to
-  call their helper scripts: `python3 {_mfa_pipeline_dir}/steps/abundance.py`. Note that
-  for files found in the current directory this is the relative path `./`.
+* For every loaded file `<name>.yaml` the engine sets `_<name>_dir` to the
+  directory that contains it (e.g. `_mfa_pipeline_dir`); for a path, `<name>` is
+  the file's base name. Pipelines use this to call their helper scripts:
+  `python3 {_mfa_pipeline_dir}/steps/abundance.py`. Note that for files found
+  relative to the current directory this is a relative path such as `.`.
 
 The engine does not distinguish kinds of YAML files: any file may define
 variables, steps and targets, and any file may `use` any other. The usual
-*convention* (see `example_dataset.yaml`) is a *project/dataset* file that sets
+*convention* (see `examples/example_dataset.yaml`) is a *project/dataset* file that sets
 paths, parameters and `targets`, and `use`s one or more reusable *pipeline* files
 (in `pipelines/`) that define default variables and steps. But a workflow may
 just as well define its own steps directly, with no separate pipeline file, and
@@ -249,7 +250,8 @@ Everything else (`step_partition`, `step_cores`, `step_memory_gb`, `step_time`, 
 
 ## 6. Bundled configuration files
 
-Pipelines live in `pipelines/`, the other files at the top level.
+Pipelines live in `pipelines/`, the example project in `examples/` and the
+conda environment at the top level.
 
 | File | Content |
 |---|---|
@@ -260,7 +262,7 @@ Pipelines live in `pipelines/`, the other files at the top level.
 | `refseq_pipeline.yaml` | NCBI genome/GFF/GBFF download steps (`genome_download`, `genome_gbff_download`, `genome_download_faonly`) |
 | `sra_pipeline.yaml`, `sra_se_pipeline.yaml` | SRA download via `prefetch` + `fastq-dump` (`sra`, `fastq` steps) |
 | `sra_pipeline2.yaml`, `sra_se_pipeline2.yaml` | `fastq` step using `fasterq-dump` directly; `accession` may be comma-separated |
-| `example_dataset.yaml` | template for a project config with targets |
+| `examples/example_dataset.yaml` | template for a project config with targets (not installed by pip) |
 | `env.yaml` | conda environment |
 
 Helper programs live in `pipelines/steps/` (`abundance.py`, `mappability.py`,
@@ -279,12 +281,12 @@ Helper programs live in `pipelines/steps/` (`abundance.py`, `mappability.py`,
 
 `pyproject.toml` makes the repository root the Python package `mfaseq_pipeline`
 (distribution name `mfaseq-pipeline`, `package-dir = {"mfaseq_pipeline" = "."}`,
-plus an empty root `__init__.py`). The engine, the top-level `*.yaml` files
-(including `env.yaml`) and everything under `pipelines/` (the pipeline YAML files
-and `pipelines/steps/`, including the VeloGP submodule) are installed together
-into `site-packages/mfaseq_pipeline/`, so the engine finds the pipelines in
-`pipelines/` next to itself and `{_<name>_dir}/steps/...` resolves exactly as in a
-checkout. The console script `arubaito` calls `mfaseq_pipeline.arubaito:main`.
+plus an empty root `__init__.py`). The engine, `env.yaml` and everything under
+`pipelines/` (the pipeline YAML files and `pipelines/steps/`, including the VeloGP
+submodule) are installed together into `site-packages/mfaseq_pipeline/`, so the
+engine finds the pipelines in `pipelines/` next to itself and
+`{_<name>_dir}/steps/...` resolves exactly as in a checkout. The console script
+`arubaito` calls `mfaseq_pipeline.arubaito:main`.
 
 * Helper scripts are invoked through their interpreter (`python3 …`, `Rscript …`)
   rather than relying on the executable bit.
