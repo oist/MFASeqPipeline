@@ -120,6 +120,9 @@ use:
   `mfa_pipeline`'s.
 * Merging happens at the top level only: redefining `map_step` replaces the
   whole step, and redefining `targets` replaces all targets.
+* A file may be used several times, e.g. by two files that are both used, but a
+  file must not use itself, directly or indirectly. An empty file is an empty
+  configuration.
 * For each loaded file `<name>.yaml`, the variable `_<name>_dir` holds the directory
   that contains it, e.g. `_mfa_pipeline_dir`.
 

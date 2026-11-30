@@ -28,6 +28,10 @@ arubaito [options] CONFIG [TARGET ...] [KEY=VALUE ...]      # installed with pip
     defined in both `a` and `b` comes from `a`).
   * Shallow means a top-level key is replaced wholesale — e.g. redefining
     `map_step` replaces the whole step, redefining `targets` replaces all targets.
+  * The same file may be loaded several times through different `use` chains,
+    but a circular chain (a file that uses itself, directly or indirectly) is an
+    error. An empty file is an empty configuration; any other file must contain
+    a mapping.
 * For every loaded file `<name>.yaml` the engine sets `_<name>_dir` to the
   directory that contains it (e.g. `_mfa_pipeline_dir`); for a path, `<name>` is
   the file's base name. Pipelines use this to call their helper scripts:

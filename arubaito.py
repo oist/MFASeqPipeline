@@ -61,7 +61,10 @@ CFG_CMDLINE = None
 TARGETS = None
 
 # Load config
-def load_config(name):
+#
+# loading lists the files whose loading is in progress, i.e. the chain of "use"
+# entries that led to this file. It is used to detect circular "use" entries.
+def load_config(name, loading=()):
     # Turn config name into a filename
     file_name = f"{name}.yaml" if not name.endswith(".yaml") else name
     name = name if not name.endswith(".yaml") else name[0:-5]
@@ -73,14 +76,24 @@ def load_config(name):
             file_path = candidate
             break
     if file_path is None:
-        raise ConfigurationError(f"unable to location configuration file {file_name}")
-    # Load configuration
+        raise ConfigurationError(f"unable to locate configuration file {file_name}")
+    # Refuse to load a file that (indirectly) uses itself
+    real_path = os.path.realpath(file_path)
+    if real_path in [ p for p, _ in loading ]:
+        chain = " -> ".join([ f for _, f in loading ] + [ file_path ])
+        raise ConfigurationError(f"circular 'use': {chain}")
+    loading = loading + ((real_path, file_path),)
+    # Load configuration. An empty file is an empty configuration.
     with open(file_path, "r") as cfg_file:
         cfg = yaml.safe_load(cfg_file)
-        # Set _<name>_dir to the directory that contains the configuration file,
-        # this allows pipelines to refer to tools by a relative path. If the
-        # configuration was given as a path, <name> is the file's base name.
-        cfg[f"_{os.path.basename(name)}_dir"] = os.path.dirname(file_path)
+    if cfg is None:
+        cfg = {}
+    if not isinstance(cfg, dict):
+        raise ConfigurationError(f"configuration file {file_path} must contain a mapping, but contains a {type(cfg).__name__}")
+    # Set _<name>_dir to the directory that contains the configuration file,
+    # this allows pipelines to refer to tools by a relative path. If the
+    # configuration was given as a path, <name> is the file's base name.
+    cfg[f"_{os.path.basename(name)}_dir"] = os.path.dirname(file_path)
     # Recursively load configurations listed in "use"
     if "use" in cfg:
         base_names = cfg["use"]
@@ -89,7 +102,7 @@ def load_config(name):
         if not isinstance(base_names, list) or not all([ isinstance(v, str) for v in base_names ]):
             raise ConfigurationError("'use' must be a string or a list of string of configurations to load")
         for base_name in base_names:
-            base = load_config(base_name)
+            base = load_config(base_name, loading)
             base.update(cfg)
             cfg = base
     return cfg
