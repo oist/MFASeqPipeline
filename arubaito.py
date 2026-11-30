@@ -262,22 +262,27 @@ def execute_job(job):
     # Create job-specific config
     job_cfg = ChainMap(CFG_CMDLINE, job, CFG)
 
-    # Create temporary directory for job
-    tmp_dir_cfg = expand_var(job_cfg, "tmp_dir")
-    tmp_dir_base = os.path.dirname(tmp_dir_cfg)
-    tmp_dir_prefix = os.path.basename(tmp_dir_cfg)
-    os.makedirs(tmp_dir_base, exist_ok=True)
-    tmp_dir = tempfile.mkdtemp(dir=tmp_dir_base, prefix=tmp_dir_prefix)
-    job_cfg = ChainMap({'tmp_dir': tmp_dir}, job_cfg)
+    # Temporary directory for job, created below
+    tmp_dir = None
+    def cleanup_tempfiles():
+        if tmp_dir is not None:
+            shutil.rmtree(tmp_dir)
+    atexit.register(cleanup_tempfiles)
 
     # Keep track for each file whether the newest version is in tmp
     tempfiles = {}
-    def cleanup_tempfiles():
-        shutil.rmtree(tmp_dir)
-    atexit.register(cleanup_tempfiles)
-    
-    # Execute steps
+
     try:
+        # Create temporary directory for job. Its name starts with tmp_dir, so
+        # a tmp_dir without a directory part creates it in the current directory.
+        tmp_dir_cfg = expand_var(job_cfg, "tmp_dir")
+        tmp_dir_base = os.path.dirname(tmp_dir_cfg) or "."
+        tmp_dir_prefix = os.path.basename(tmp_dir_cfg)
+        os.makedirs(tmp_dir_base, exist_ok=True)
+        tmp_dir = tempfile.mkdtemp(dir=tmp_dir_base, prefix=tmp_dir_prefix)
+        job_cfg = ChainMap({'tmp_dir': tmp_dir}, job_cfg)
+
+        # Execute steps
         for step_name in cfg_get(job_cfg, "steps"):
             # Within each step, we search for configuration keys first within the
             # step's 'cfg' entry and then at the configuration root. Configuration

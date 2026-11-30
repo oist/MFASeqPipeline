@@ -254,7 +254,8 @@ or on the command line, e.g. `cores: 8` or `partition_default: short`.
 ### Temporary storage and copying
 
 Each job gets its own temporary directory, created with the value of `tmp_dir`
-as a name prefix and deleted when the job ends. The script files are placed
+as a name prefix and deleted when the job ends (`/tmp/x-` creates
+`/tmp/x-<random>`, and `x-` creates `x-<random>` in the current directory). The script files are placed
 there, so **`tmp_dir` must be on storage that the compute nodes can access**.
 
 On some clusters, the storage holding the input data or the results is not

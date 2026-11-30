@@ -156,8 +156,9 @@ stage files through the job's `tmp_dir`, which must be on storage visible to
 clusters are not supported):
 
 * Each job gets a private directory from `mkdtemp`, using `tmp_dir` as *prefix*
-  (so `/tmp/` → `/tmp/<random>`, `/tmp/x-` → `/tmp/x-<random>`). `tmp_dir` is then
-  rebound to the actual directory and deleted when the job ends.
+  (so `/tmp/` → `/tmp/<random>`, `/tmp/x-` → `/tmp/x-<random>`, `x-` →
+  `./x-<random>`). `tmp_dir` is then rebound to the actual directory and deleted
+  when the job ends. If it cannot be created, only that job fails.
 * `execute_copy_inputs: True` — inputs are copied into `tmp_dir` (files or whole
   directories) and scripts see the copies. Inputs from the same source directory
   share a temp subdirectory (keeps e.g. a BAM and its index together).
