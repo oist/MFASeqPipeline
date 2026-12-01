@@ -69,7 +69,6 @@ def handle_sigint(signum, frame):
 
 # Set later
 ARGS = None
-TARGETS = None
 
 # The configuration of the run: the merged configuration files, and the settings
 # given on the command line. There is a single instance, Config.instance, which
@@ -244,97 +243,143 @@ class Config:
             i += 1
         return value.replace("{{", "{").replace("}}", "}")
 
-# Add targets from dictionary tdefs into global TARGETS list
-def add_targets(tdefs, tpath=[], tcfg=None):
-    global TARGETS
-    if (not isinstance(tdefs, dict)):
-        raise ConfigurationError(f"'targets' must be a dictionary, but found a {type(tdefs)}")
-    for tname, tdef in tdefs.items():
-        if (tname not in TARGETS):
-            TARGETS[tname] = list()
-        add_target(tdef, tpath + [tname], tcfg)
+# The targets defined in the configuration, mapping each target name to its jobs.
+# There is a single instance, Targets.instance, which main() creates once the
+# configuration is loaded.
+class Targets:
+    # The single instance
+    instance = None
 
-# Add a target defined by tdef into global TARGETS list
-#
-# A target can be
-#   a) A "target group" comprising named targets. Target groups are represented by a dictionary.
-#      A special key "override" can be used to override configuration settings for the whole group
-#   b) A "job list" comprising a list of jobs. Job lists are represented either by a list of dictionaries,
-#      with each dictionary containing the configuration settings for one job. Or by a dictionary
-#      where the special key "targets" contains the job list. In this case, the special key "override"
-#      can be used to override configuration settings for the whole list. If any other key is present,
-#      it is treated as a named subtarget as in (a), making the target both a job list and a target group
-#
-# The top-level "targets" setting must be a target group. Below that, target groups and job lists can
-# be nested freely, with one restriction: the elements of a plain list are always jobs, never nested
-# groups. To nest job lists inside job lists, the outer level must be a dictionary, i.e. a target group
-# or a dictionary with a "targets" key.
-#
-# Every named target at every level becomes a target of its own, containing all jobs below it.
-#
-# Examples:
-#
-# 1. A target "jobs_A_and_B" which simply lists jobs
-# targets:
-#   jobs_A_and_B:
-#     - sample: A
-#       some_setting: value_for_sample_A
-#     - sample: B
-#       some_setting: value_for_sample_B
-#
-# 2. Three targets where "jobs_C_D_and_more" contains all jobs in "jobs_C_D" and all jobs in "more_jobs".
-#   jobs_C_D_and_more:
-#     jobs_C_D:
-#       override:
-#         some_other_setting: value_for_samples_C_and_D
-#       targets:
-#         - sample: C
-#           some_setting: value_for_sample_C
-#         - sample: D
-#           some_setting: value_for_sample_D
-#     more_jobs:
-#       ...
-#
-# 3. A target "jobs_E-H" which contains jobs for samples E-H with some settings shared between the jobs.
-#    Equivalent to a simple job list that repeats the shared settings for each job. The sub-groups
-#    must be named, and thus also become targets "jobs_E_F" and "jobs_G_H".
-#   jobs_E-H:
-#     override:
-#       some_other_setting: value_for_samples_E-H
-#     jobs_E_F:
-#       override:
-#         some_third_setting: value_for_samples_E_F
-#       targets:
-#         - sample: E
-#         - sample: F
-#     jobs_G_H:
-#       override:
-#         some_third_setting: value_for_samples_G_H
-#       targets:
-#         - sample: G
-#         - sample: H
-def add_target(tdef, tpath=[], tcfg=None):
-    global TARGETS
-    if isinstance(tdef, list):
-        # Job list
-        for job in tdef:
-            jcfg = ChainMap(job, tcfg) if tcfg is not None else job
-            for tname in tpath:
-                TARGETS[tname].append({'job': jcfg, 'path': tpath})
-    elif isinstance(tdef, dict):
-        # Target group
-        tdef = tdef.copy()
-        if "override" in tdef:
-            if (not isinstance(tdef["override"], dict)):
-                raise ConfigurationError(f"in target '{'/'.join(tpath)}', 'override' must be a dictionary but found a {type(tdef['override'])}")
-            tcfg = ChainMap(tdef["override"], tcfg) if tcfg is not None else tdef["override"]
-            del tdef["override"]
-        if "targets" in tdef:
-            add_target(tdef["targets"], tpath, tcfg)
-            del tdef["targets"]
-        add_targets(tdef, tpath, tcfg)
-    else:
-        raise ConfigurationError(f"target '{'/'.join(tpath)}' should be a list or a dictionary but found {type(tdef)}")
+    # Build the list of targets from the configuration
+    def __init__(self):
+        if Targets.instance is not None:
+            raise RuntimeError("Targets is a singleton, use Targets.instance")
+        Targets.instance = self
+        self.targets = {}
+        if "targets" in Config.instance.files:
+            self.add_target_group(Config.instance.files["targets"])
+
+    # List all targets and their jobs (--list-targets)
+    def list(self):
+        for tname, tgts in self.targets.items():
+            print(f'=== TARGET: {tname}')
+            for tgt in tgts:
+                tjob, tpath = tgt["job"], tgt["path"]
+                first = True
+                for n, v in tjob.items():
+                    print(f'  {"-" if first else " "} {n}: {v}')
+                    first = False
+
+    # Execute all jobs in the targets with the given names, return the exit code
+    def run(self, names):
+        error_code = 0
+        POOL = concurrent.futures.ThreadPoolExecutor(max_workers=ARGS.jobs)
+        for target in names:
+            if STOP.is_set():
+                break
+            if target not in self.targets:
+                raise ArgumentError(f"invalid target {target}")
+            if not ARGS.quiet:
+                print(f'=== TARGET: {target}')
+            for r in POOL.map(Job.run, [ Job(t['job']) for t in self.targets[target] ]):
+                if isinstance(r, Interrupted):
+                    error_code = 1
+                elif isinstance(r, Exception):
+                    print(f'JOB FAILED: {r}')
+                    error_code = 1
+            if not ARGS.quiet:
+                print(f'=== COMPLETED TARGET: {target}')
+        return error_code
+
+    # Add the targets in dictionary tdefs, a target group
+    def add_target_group(self, tdefs, tpath=[], tcfg=None):
+        if (not isinstance(tdefs, dict)):
+            raise ConfigurationError(f"'targets' must be a dictionary, but found a {type(tdefs)}")
+        for tname, tdef in tdefs.items():
+            if (tname not in self.targets):
+                self.targets[tname] = list()
+            self.add_target(tdef, tpath + [tname], tcfg)
+
+    # Add a target defined by tdef
+    #
+    # A target can be
+    #   a) A "target group" comprising named targets. Target groups are represented by a dictionary.
+    #      A special key "override" can be used to override configuration settings for the whole group
+    #   b) A "job list" comprising a list of jobs. Job lists are represented either by a list of dictionaries,
+    #      with each dictionary containing the configuration settings for one job. Or by a dictionary
+    #      where the special key "targets" contains the job list. In this case, the special key "override"
+    #      can be used to override configuration settings for the whole list. If any other key is present,
+    #      it is treated as a named subtarget as in (a), making the target both a job list and a target group
+    #
+    # The top-level "targets" setting must be a target group. Below that, target groups and job lists can
+    # be nested freely, with one restriction: the elements of a plain list are always jobs, never nested
+    # groups. To nest job lists inside job lists, the outer level must be a dictionary, i.e. a target group
+    # or a dictionary with a "targets" key.
+    #
+    # Every named target at every level becomes a target of its own, containing all jobs below it.
+    #
+    # Examples:
+    #
+    # 1. A target "jobs_A_and_B" which simply lists jobs
+    # targets:
+    #   jobs_A_and_B:
+    #     - sample: A
+    #       some_setting: value_for_sample_A
+    #     - sample: B
+    #       some_setting: value_for_sample_B
+    #
+    # 2. Three targets where "jobs_C_D_and_more" contains all jobs in "jobs_C_D" and all jobs in "more_jobs".
+    #   jobs_C_D_and_more:
+    #     jobs_C_D:
+    #       override:
+    #         some_other_setting: value_for_samples_C_and_D
+    #       targets:
+    #         - sample: C
+    #           some_setting: value_for_sample_C
+    #         - sample: D
+    #           some_setting: value_for_sample_D
+    #     more_jobs:
+    #       ...
+    #
+    # 3. A target "jobs_E-H" which contains jobs for samples E-H with some settings shared between the jobs.
+    #    Equivalent to a simple job list that repeats the shared settings for each job. The sub-groups
+    #    must be named, and thus also become targets "jobs_E_F" and "jobs_G_H".
+    #   jobs_E-H:
+    #     override:
+    #       some_other_setting: value_for_samples_E-H
+    #     jobs_E_F:
+    #       override:
+    #         some_third_setting: value_for_samples_E_F
+    #       targets:
+    #         - sample: E
+    #         - sample: F
+    #     jobs_G_H:
+    #       override:
+    #         some_third_setting: value_for_samples_G_H
+    #       targets:
+    #         - sample: G
+    #         - sample: H
+    def add_target(self, tdef, tpath=[], tcfg=None):
+        if isinstance(tdef, list):
+            # Job list
+            for job in tdef:
+                jcfg = ChainMap(job, tcfg) if tcfg is not None else job
+                for tname in tpath:
+                    self.targets[tname].append({'job': jcfg, 'path': tpath})
+        elif isinstance(tdef, dict):
+            # Target group
+            tdef = tdef.copy()
+            if "override" in tdef:
+                if (not isinstance(tdef["override"], dict)):
+                    raise ConfigurationError(f"in target '{'/'.join(tpath)}', 'override' must be a dictionary but found a {type(tdef['override'])}")
+                tcfg = ChainMap(tdef["override"], tcfg) if tcfg is not None else tdef["override"]
+                del tdef["override"]
+            if "targets" in tdef:
+                self.add_target(tdef["targets"], tpath, tcfg)
+                del tdef["targets"]
+            self.add_target_group(tdef, tpath, tcfg)
+        else:
+            raise ConfigurationError(f"target '{'/'.join(tpath)}' should be a list or a dictionary but found {type(tdef)}")
 
 # A job: a set of variables, and the steps it runs with them. It owns what lives
 # as long as the job: its configuration, its temporary directory, and the copies
@@ -809,45 +854,6 @@ def parse_command_line():
     if ARGS.catch is None:
         ARGS.catch = (len(ARGS.targets) > 0)
 
-# Build the list of targets
-def build_targets():
-    global TARGETS
-    TARGETS = {}
-    if "targets" in Config.instance.files:
-        add_targets(Config.instance.files["targets"])
-
-# List all targets and their jobs (--list-targets)
-def list_targets():
-    for tname, tgts in TARGETS.items():
-        print(f'=== TARGET: {tname}')
-        for tgt in tgts:
-            tjob, tpath = tgt["job"], tgt["path"]
-            first = True
-            for n, v in tjob.items():
-                print(f'  {"-" if first else " "} {n}: {v}')
-                first = False
-
-# Execute all jobs in the targets given on the command line, return the exit code
-def run_targets():
-    error_code = 0
-    POOL = concurrent.futures.ThreadPoolExecutor(max_workers=ARGS.jobs)
-    for target in ARGS.targets:
-        if STOP.is_set():
-            break
-        if target not in TARGETS:
-            raise ArgumentError(f"invalid target {target}")
-        if not ARGS.quiet:
-            print(f'=== TARGET: {target}')
-        for r in POOL.map(Job.run, [ Job(t['job']) for t in TARGETS[target] ]):
-            if isinstance(r, Interrupted):
-                error_code = 1
-            elif isinstance(r, Exception):
-                print(f'JOB FAILED: {r}')
-                error_code = 1
-        if not ARGS.quiet:
-            print(f'=== COMPLETED TARGET: {target}')
-    return error_code
-
 def main():
     # Make output unbuffered
     sys.stdout = io.TextIOWrapper(open(sys.stdout.fileno(), 'wb', 0), write_through=True)
@@ -864,15 +870,15 @@ def main():
         # The parser puts targets and settings together into ARGS.targets
         ARGS.targets = config.apply_settings(ARGS.targets, ARGS.steps)
         ARGS.settings = []
-        build_targets()
+        targets = Targets()
 
         # List targets if requested and exit
         if ARGS.list_targets:
-            list_targets()
+            targets.list()
             sys.exit(0)
 
         if len(ARGS.targets) > 0:
-            error_code = run_targets()
+            error_code = targets.run(ARGS.targets)
         else:
             # Without targets, run a single job with the global configuration,
             # and don't catch its failure
