@@ -45,6 +45,13 @@ map_step:
 * `override` (optional) sets variables for this step only.
 * `script` is the shell script (bash by default).
 
+A step definition may contain only these four keys, and needs a `script`.
+`input` and `output` must be lists, `override` a mapping. arubaito checks this,
+and that `steps` is a list of step names, when it loads the configuration and
+the targets, so a mistake is reported before anything runs. Other variables may
+have any value; only those that arubaito uses as a string (file names, `shell`,
+`execute_cmd`, `tmp_dir`, `log_file`) must be strings.
+
 A step is **skipped if all its outputs already exist**. To redo a step, delete its
 outputs. There is no check whether inputs are newer than outputs. Steps that have
 no outputs at all are therefore always skipped. If a step finishes without

@@ -232,7 +232,7 @@ def test_tmp_dir_is_removed_after_failure(tmp_path):
 
 
 @pytest.mark.parametrize("step, message", [
-    ("s_step:\n  output: [o]\n", "ERROR: step 's' has no 'script'\n"),
+    ("s_step:\n  output: [o]\n", "ERROR: configuration file ./c.yaml: step 's' has no 'script'\n"),
     ("s_step:\n  output: [x]\n  script: echo\n", "ERROR: step 's' failed: variable 'x' is not defined\n"),
 ])
 def test_which_errors_name_the_step(tmp_path, step, message):
@@ -340,3 +340,27 @@ def test_log_contents(tmp_path, quiet):
     assert f"    log: {tmp_path}/s.log\n" in log
     assert "hello\n" in log
     assert ("hello\n" in r.stdout) == (not quiet)
+
+
+# The variables arubaito interprets itself are checked before anything runs
+
+VALID_STEP = "s_step:\n  output: [o]\n  script: touch '{o}'\n"
+
+@pytest.mark.parametrize("config, args, message", [
+    ("steps: s\n" + VALID_STEP, [],
+     "configuration file ./c.yaml: 'steps' must be a list of strings, but is 's'"),
+    ("steps: [s]\ns_step:\n  output: [o]\n  inptu: [o]\n  script: touch '{o}'\n", [],
+     "configuration file ./c.yaml: step 's' has unknown key 'inptu'"),
+    ("steps: [s]\n" + VALID_STEP, ["steps=s"],
+     "command line: 'steps' must be a list of strings, but is 's'"),
+    ("steps: [s]\n" + VALID_STEP + "targets:\n  t:\n    - s_step:\n        input: o\n        script: echo\n", ["t"],
+     "target 't': step 's': 'input' must be a list of strings, but is 'o'"),
+    ("steps: [s]\n" + VALID_STEP + "targets:\n  t:\n    - A\n", ["t"],
+     "in target 't', jobs must be mappings, but found 'A'"),
+])
+def test_schema_errors(tmp_path, config, args, message):
+    write_yaml(tmp_path, "o: TMP/out.txt\n" + config)
+    r = arubaito(tmp_path, "c", *args)
+    assert r.returncode == 1
+    assert f"ERROR: {message}\n" in r.stdout
+    assert not (tmp_path / "out.txt").exists()

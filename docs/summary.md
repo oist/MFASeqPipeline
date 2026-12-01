@@ -113,6 +113,14 @@ abundance_step:
   the script should actually use: the canonical path, or a temporary copy when
   temp staging is enabled (see below). Scripts must therefore always refer to
   their files through these variables, never by reconstructing paths.
+* A step definition may only have the keys `input`, `output` (lists of
+  variable names), `override` (a mapping) and `script` (a string, required).
+  `Config.check_schema` checks this and that `use` and `steps` have the right
+  shape, for every configuration file when it is loaded, for the command-line
+  settings, and for the variables of jobs and target overrides when the targets
+  are built (which also checks that jobs are mappings). `Step.__init__` checks
+  the definition a job actually uses once more. Other variables are not
+  checked; they must be strings only where they are expanded.
 * An input/output that expands to `''` is ignored — this is how optional files
   are switched off (e.g. `mfa_no_reference.yaml` blanks the reference files,
   and `origin_file` defaults to `''`).

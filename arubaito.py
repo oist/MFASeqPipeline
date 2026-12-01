@@ -125,12 +125,31 @@ class Config:
                 except yaml.YAMLError as e:
                     raise ArgumentError(f"invalid YAML syntax in: {key_value[0]}={key_value[1]}\n{e}") from e
                 self.cmdline[key] = value
+        Config.check_schema(self.cmdline, "command line")
         return targets
 
     # The configuration of a job with the given variables: settings from the
     # command line win over the job's variables, which win over the files
     def job_context(self, variables):
         return ChainMap(self.cmdline, variables, self.files)
+
+    # Check the variables that arubaito interprets itself: use, steps, and step
+    # definitions (variables <name>_step). Other variables may have any type;
+    # they must be strings only where they are expanded, see expand_var(). The
+    # targets are checked by Targets. where says where the variables come from,
+    # for error messages.
+    @staticmethod
+    def check_schema(variables, where):
+        for key, value in variables.items():
+            if key == "use":
+                if not (isinstance(value, str) or
+                        (isinstance(value, list) and all(isinstance(v, str) for v in value))):
+                    raise ConfigurationError(f"{where}: 'use' must be a string or a list of strings, but is {value!r}")
+            elif key == "steps":
+                if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+                    raise ConfigurationError(f"{where}: 'steps' must be a list of strings, but is {value!r}")
+            elif isinstance(key, str) and key.endswith("_step"):
+                Step.check_schema(key[:-len("_step")], value, where)
 
     # Load configuration file name and the files it uses, and return the merged
     # configuration.
@@ -164,6 +183,7 @@ class Config:
             cfg = {}
         if not isinstance(cfg, dict):
             raise ConfigurationError(f"configuration file {file_path} must contain a mapping, but contains a {type(cfg).__name__}")
+        Config.check_schema(cfg, f"configuration file {file_path}")
         # Set _<name>_dir to the directory that contains the configuration file,
         # this allows pipelines to refer to tools by a relative path. If the
         # configuration was given as a path, <name> is the file's base name.
@@ -173,8 +193,6 @@ class Config:
             base_names = cfg["use"]
             if isinstance(base_names, str):
                 base_names = [ base_names ]
-            if not isinstance(base_names, list) or not all([ isinstance(v, str) for v in base_names ]):
-                raise ConfigurationError("'use' must be a string or a list of string of configurations to load")
             for base_name in base_names:
                 base = Config.load_file(base_name, loading)
                 base.update(cfg)
@@ -366,6 +384,9 @@ class Targets:
         if isinstance(tdef, list):
             # Job list
             for job in tdef:
+                if not isinstance(job, dict):
+                    raise ConfigurationError(f"in target '{'/'.join(tpath)}', jobs must be mappings, but found {job!r}")
+                Config.check_schema(job, f"target '{'/'.join(tpath)}'")
                 jcfg = ChainMap(job, tcfg) if tcfg is not None else job
                 for tname in tpath:
                     self.targets[tname].append({'job': jcfg, 'path': tpath})
@@ -375,6 +396,7 @@ class Targets:
             if "override" in tdef:
                 if (not isinstance(tdef["override"], dict)):
                     raise ConfigurationError(f"in target '{'/'.join(tpath)}', 'override' must be a dictionary but found a {type(tdef['override'])}")
+                Config.check_schema(tdef["override"], f"target '{'/'.join(tpath)}' override")
                 tcfg = ChainMap(tdef["override"], tcfg) if tcfg is not None else tdef["override"]
                 del tdef["override"]
             if "targets" in tdef:
@@ -443,6 +465,33 @@ class Job:
 # (the step's override, and the paths its script uses for inputs and outputs),
 # its log, its script file, and the outputs it writes under a temporary name.
 class Step:
+    # The keys a step definition may have
+    KEYS = ["script", "input", "output", "override"]
+
+    # Check definition, the definition of step name (variable <name>_step).
+    # where says where it comes from, for error messages.
+    @staticmethod
+    def check_schema(name, definition, where=None):
+        prefix = f"{where}: " if where is not None else ""
+        if not isinstance(definition, dict):
+            raise ConfigurationError(f"{prefix}step '{name}' must be a mapping, but is {definition!r}")
+        for key in definition:
+            if key not in Step.KEYS:
+                raise ConfigurationError(f"{prefix}step '{name}' has unknown key '{key}'")
+        if "script" not in definition:
+            raise ConfigurationError(f"{prefix}step '{name}' has no 'script'")
+        if not isinstance(definition["script"], str):
+            raise ConfigurationError(f"{prefix}step '{name}': 'script' must be a string, but is {definition['script']!r}")
+        for key in ["input", "output"]:
+            if key in definition:
+                value = definition[key]
+                if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+                    raise ConfigurationError(f"{prefix}step '{name}': '{key}' must be a list of strings, but is {value!r}")
+        if "override" in definition:
+            if not isinstance(definition["override"], dict):
+                raise ConfigurationError(f"{prefix}step '{name}': 'override' must be a mapping, but is {definition['override']!r}")
+            Config.check_schema(definition["override"], f"{prefix}step '{name}' override")
+
     # Look up and check the definition of step name. Errors in the definition
     # are not reported as failures of the step.
     def __init__(self, job, name):
@@ -451,15 +500,10 @@ class Step:
         if f"{name}_step" not in job.cfg:
             raise ConfigurationError(f"step '{name}' is not defined (no variable '{name}_step')")
         step = job.cfg[f"{name}_step"]
-        if not isinstance(step, dict):
-            raise ConfigurationError(f"step '{name}' is not properly defined")
-        if "override" in step:
-            step_override = step["override"]
-            if not isinstance(step_override, dict):
-                raise ConfigurationError(f"step '{name}' has invalid 'override' setting (" +
-                                         f"{type(step_override)} instead of dictionary)")
-        else:
-            step_override = {}
+        # Definitions are checked when they are loaded, but check the definition
+        # this job actually uses once more
+        Step.check_schema(name, step)
+        step_override = step["override"] if "override" in step else {}
         # Within each step, we search for configuration keys first within the
         # step's override and then in the job's configuration. Configuration
         # updates are ephemeral, i.e. lost once the step is completed. This is
@@ -470,8 +514,6 @@ class Step:
         # Get input and output variables, and step script
         self.input_names = step["input"] if "input" in step else []
         self.output_names = step["output"] if "output" in step else []
-        if "script" not in step:
-            raise ConfigurationError(f"step '{name}' has no 'script'")
         self.script = step["script"]
 
         # Set by expand_paths()
