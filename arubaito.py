@@ -401,14 +401,16 @@ class Step:
         self.stdout = sys.stdout
         self.log_stream = None
         self.log_tee = None
-        # Whether inputs are copied to tmp_dir, and outputs created there
+        # Whether inputs are copied to tmp_dir, and outputs created there. Until
+        # perform() reads the settings, nothing is copied.
         self.copy_inputs = False
         self.copy_outputs = False
         # Map input and output directories to temp directories
         self.temp_file_dir_map = {}
         # Outputs that the step writes under a temporary name, mapping the
-        # output to the temporary name. They are renamed when the step
-        # succeeds, and removed when it fails unless --keep is given.
+        # output to the temporary name, if outputs are not copied. They are
+        # renamed when the step succeeds, and removed when it fails unless
+        # --keep is given.
         self.in_progress = {}
 
     # Execute the step. Errors are reported as failures of the step.
@@ -420,7 +422,8 @@ class Step:
         finally:
             # Close the log, and remove outputs of a failed step
             self.close_log()
-            self.discard_outputs()
+            if not self.copy_outputs:
+                self.discard_inplace_outputs()
 
     def perform(self):
         self.expand_paths()
@@ -453,8 +456,8 @@ class Step:
         self.collect_outputs(subprocess_failed)
         # If the step failed, outputs written under a temporary name are removed
         # (or kept, with --keep) by execute()
-        if subprocess_failed is None:
-            self.commit_outputs()
+        if not self.copy_outputs and subprocess_failed is None:
+            self.commit_inplace_outputs()
 
         if ARGS.verbose:
             if subprocess_failed is None:
@@ -678,7 +681,7 @@ class Step:
             if output_file == "":
                 continue
             # Just check that the output exists if we're not copying outputs,
-            # it is renamed by commit_outputs() once all outputs are there.
+            # it is renamed by commit_inplace_outputs() once all outputs are there.
             if not self.copy_outputs:
                 if not os.path.lexists(self.in_progress[output_file]) and subprocess_failed is None:
                     raise ExecutionError(f"script did not produce {output_file}")
@@ -706,8 +709,10 @@ class Step:
                 # Copy
                 shutil.copy(temp_file, output_file)
 
-    # Rename outputs written under a temporary name, once the step succeeded
-    def commit_outputs(self):
+    # Rename outputs written under a temporary name, once the step succeeded.
+    # Only used if outputs are not copied.
+    def commit_inplace_outputs(self):
+        assert not self.copy_outputs
         for output_file, progress_file in self.in_progress.items():
             if ARGS.verbose:
                 print(f"    moving {progress_file}", file=self.stdout)
@@ -716,8 +721,10 @@ class Step:
         self.in_progress.clear()
 
     # Remove outputs written under a temporary name that were not renamed, i.e.
-    # outputs of a failed step, unless --keep is given
-    def discard_outputs(self):
+    # outputs of a failed step, unless --keep is given. Only used if outputs are
+    # not copied.
+    def discard_inplace_outputs(self):
+        assert not self.copy_outputs
         if not ARGS.keep:
             for progress_file in self.in_progress.values():
                 remove_path(progress_file)
