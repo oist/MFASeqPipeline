@@ -272,33 +272,6 @@ def add_target(tdef, tpath=[], tcfg=None):
     else:
         raise ConfigurationError(f"target '{'/'.join(tpath)}' should be a list or a dictionary but found {type(tdef)}")
 
-# Name under which a step writes output path until it succeeds. It is in the same
-# directory, so it can be renamed cheaply, and keeps the extension, which some
-# tools use to choose the format (e.g. whether to compress)
-def in_progress_name(path):
-    dir_name, base_name = os.path.split(path)
-    return os.path.join(dir_name, f".in-progress.{base_name}")
-
-# Remove a file or directory if it exists
-def remove_path(path):
-    if os.path.isdir(path) and not os.path.islink(path):
-        shutil.rmtree(path)
-    elif os.path.lexists(path):
-        os.remove(path)
-
-# Wrap error e, raised while running step step_name, in an error that names the
-# step, and the step's log file if one was written
-def step_error(step_name, log_file, e):
-    if isinstance(e, subprocess.CalledProcessError):
-        if e.returncode < 0:
-            msg = f"script was killed by signal {-e.returncode}"
-        else:
-            msg = f"script exited with status {e.returncode}"
-    else:
-        msg = str(e)
-    log = f" (log: {log_file})" if log_file is not None else ""
-    return ExecutionError(f"step '{step_name}' failed: {msg}{log}")
-
 # A job: a set of variables, and the steps it runs with them. It owns what lives
 # as long as the job: its configuration, its temporary directory, and the copies
 # of files in that directory, which later steps of the job reuse.
@@ -418,12 +391,25 @@ class Step:
         try:
             self.perform()
         except Exception as e:
-            raise step_error(self.name, self.log_written, e)
+            raise self.failure(e)
         finally:
             # Close the log, and remove outputs of a failed step
             self.close_log()
             if not self.copy_outputs:
                 self.discard_inplace_outputs()
+
+    # Wrap error e, raised while running the step, in an error that names the
+    # step, and the step's log file if one was written
+    def failure(self, e):
+        if isinstance(e, subprocess.CalledProcessError):
+            if e.returncode < 0:
+                msg = f"script was killed by signal {-e.returncode}"
+            else:
+                msg = f"script exited with status {e.returncode}"
+        else:
+            msg = str(e)
+        log = f" (log: {self.log_written})" if self.log_written is not None else ""
+        return ExecutionError(f"step '{self.name}' failed: {msg}{log}")
 
     def perform(self):
         self.expand_paths()
@@ -582,6 +568,22 @@ class Step:
             else:
                 step_cfg[input_name] = input_file
 
+    # Name under which a step writes output path until it succeeds. It is in the
+    # same directory, so it can be renamed cheaply, and keeps the extension,
+    # which some tools use to choose the format (e.g. whether to compress)
+    @staticmethod
+    def in_progress_name(path):
+        dir_name, base_name = os.path.split(path)
+        return os.path.join(dir_name, f".in-progress.{base_name}")
+
+    # Remove a file or directory if it exists
+    @staticmethod
+    def remove_path(path):
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        elif os.path.lexists(path):
+            os.remove(path)
+
     # Generate temp file names for output files and update config accordingly
     def bind_outputs(self):
         job_cfg, step_cfg, tempfiles = self.job.cfg, self.cfg, self.job.tempfiles
@@ -603,10 +605,10 @@ class Step:
                 dir_name = os.path.dirname(output_file)
                 if len(dir_name) > 0:
                     os.makedirs(dir_name, exist_ok=True)
-                progress_file = in_progress_name(output_file)
+                progress_file = self.in_progress_name(output_file)
                 if not ARGS.dry:
                     # Remove leftovers of an earlier failed run
-                    remove_path(progress_file)
+                    self.remove_path(progress_file)
                     self.in_progress[output_file] = progress_file
                 step_cfg[output_name] = progress_file
                 continue
@@ -727,7 +729,7 @@ class Step:
         assert not self.copy_outputs
         if not ARGS.keep:
             for progress_file in self.in_progress.values():
-                remove_path(progress_file)
+                self.remove_path(progress_file)
         self.in_progress.clear()
 
 # Parse the command line. The parser cannot actually distinguish between targets
