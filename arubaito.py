@@ -58,6 +58,11 @@ parser.add_argument("targets", nargs="*", metavar="target_group",
 parser.add_argument("settings", nargs="*", metavar="KEY=VALUE",
                     help="override config file settings")
 
+# Print a line with a single write(), so that lines printed by different
+# threads (e.g. a job failure reported while the next job runs) don't mix
+def print_atomic(text, file=None):
+    (file or sys.stdout).write(text + "\n")
+
 # Set by the SIGINT handler. Running steps receive Ctrl-C from the terminal
 # themselves; arubaito only stops starting new jobs and steps.
 STOP = threading.Event()
@@ -65,7 +70,7 @@ STOP = threading.Event()
 def handle_sigint(signum, frame):
     if not STOP.is_set():
         STOP.set()
-        print("interrupted, waiting for running steps to finish", file=sys.stderr)
+        print_atomic("interrupted, waiting for running steps to finish", file=sys.stderr)
 
 # Set later
 ARGS = None
@@ -288,12 +293,12 @@ class Targets:
     # List all targets and their jobs (--list-targets)
     def list(self):
         for tname, tgts in self.targets.items():
-            print(f'=== TARGET: {tname}')
+            print_atomic(f'=== TARGET: {tname}')
             for tgt in tgts:
                 tjob, tpath = tgt["job"], tgt["path"]
                 first = True
                 for n, v in tjob.items():
-                    print(f'  {"-" if first else " "} {n}: {v}')
+                    print_atomic(f'  {"-" if first else " "} {n}: {v}')
                     first = False
 
     # Execute all jobs in the targets with the given names, return the exit code
@@ -309,15 +314,15 @@ class Targets:
             if STOP.is_set():
                 break
             if not ARGS.quiet:
-                print(f'=== TARGET: {target}')
+                print_atomic(f'=== TARGET: {target}')
             for r in POOL.map(Job.run, [ Job(t['job']) for t in self.targets[target] ]):
                 if isinstance(r, Interrupted):
                     error_code = 1
                 elif isinstance(r, Exception):
-                    print(f'JOB FAILED: {r}')
+                    print_atomic(f'JOB FAILED: {r}')
                     error_code = 1
             if not ARGS.quiet:
-                print(f'=== COMPLETED TARGET: {target}')
+                print_atomic(f'=== COMPLETED TARGET: {target}')
         return error_code
 
     # Add the targets in dictionary tdefs, a target group
@@ -581,7 +586,7 @@ class Step:
             # Only write to stdout if we're not running jobs concurrently
             if not ARGS.quiet:
                 self.write_header(sys.stdout)
-                print(f"    all outputs already exists, skipping step...")
+                print_atomic(f"    all outputs already exists, skipping step...")
             return
 
         # Redirect stdout to the log file. Now that we have a log file, write header
@@ -609,9 +614,9 @@ class Step:
 
         if ARGS.verbose:
             if subprocess_failed is None:
-                print(f"    step done.", file=self.stdout)
+                print_atomic(f"    step done.", file=self.stdout)
             else:
-                print(f"    step failed.", file=self.stdout)
+                print_atomic(f"    step failed.", file=self.stdout)
 
         # Finally, re-raise failed subprocess error we caught earlier
         if subprocess_failed:
@@ -634,21 +639,21 @@ class Step:
     # Write log header listing input and outputs
     def write_header(self, file):
         title_name = self.name.upper()
-        print(f"*** {title_name}", file=file)
+        print_atomic(f"*** {title_name}", file=file)
 
         # Report input and output files
-        print("    input:", file=file)
+        print_atomic("    input:", file=file)
         for f in self.input_files:
             if f != "":
-                print(f"         - {f}", file=file)
-        print("    output:", file=file)
+                print_atomic(f"         - {f}", file=file)
+        print_atomic("    output:", file=file)
         for f in self.output_files:
             if f != "":
-                print(f"         - {f}", file=file)
+                print_atomic(f"         - {f}", file=file)
 
         # Report log
         if self.log_file is not None:
-            print(f"    log: {self.log_file}", file=file)
+            print_atomic(f"    log: {self.log_file}", file=file)
 
     def open_log(self):
         if self.log_file is not None and not ARGS.dry:
@@ -713,14 +718,14 @@ class Step:
                 if os.path.isdir(input_file) and not ARGS.dry:
                     # Copy input directory to temp dir
                     if ARGS.verbose:
-                        print(f"    copying directory {input_file}", file=self.stdout)
-                        print(f"    to directory {temp_file} ...", file=self.stdout)
+                        print_atomic(f"    copying directory {input_file}", file=self.stdout)
+                        print_atomic(f"    to directory {temp_file} ...", file=self.stdout)
                     shutil.copytree(input_file, temp_file)
                 elif not ARGS.dry:
                     # Copy input file to temp file
                     if ARGS.verbose:
-                        print(f"    copying {input_file}", file=self.stdout)
-                        print(f"    to {temp_file} ...", file=self.stdout)
+                        print_atomic(f"    copying {input_file}", file=self.stdout)
+                        print_atomic(f"    to {temp_file} ...", file=self.stdout)
                     shutil.copyfile(input_file, temp_file)
                 # Future references to this input all re-use the copy we just created
                 tempfiles[input_name] = temp_file
@@ -809,18 +814,18 @@ class Step:
             os.chmod(step_cfg["script_file"], 0o755)
             # Echo script for debugging purposes
             if ARGS.verbose:
-                print(f"    step script:", file=self.stdout)
+                print_atomic(f"    step script:", file=self.stdout)
                 with open(step_cfg["script_file"], "r") as f:
                     for l in f.readlines():
                         l = l.rstrip()
-                        print(f"    | {l}", file=self.stdout)
+                        print_atomic(f"    | {l}", file=self.stdout)
 
             # Run script
             execute_cmd = Config.expand_var(step_cfg, "execute_cmd")
             if ARGS.verbose:
-                print(f"    executor: {execute_cmd}", file=self.stdout)
+                print_atomic(f"    executor: {execute_cmd}", file=self.stdout)
                 if not ARGS.dry:
-                    print(f"    running step ...", file=self.stdout)
+                    print_atomic(f"    running step ...", file=self.stdout)
             if not ARGS.dry:
                 try:
                     subprocess.run(execute_cmd, shell=True, executable=shell,
@@ -859,13 +864,13 @@ class Step:
                     continue
             if os.path.isdir(temp_file):
                 if ARGS.verbose:
-                    print(f"    copying directory {temp_file}", file=self.stdout)
-                    print(f"    to directory {output_file} ...", file=self.stdout)
+                    print_atomic(f"    copying directory {temp_file}", file=self.stdout)
+                    print_atomic(f"    to directory {output_file} ...", file=self.stdout)
                 shutil.copytree(temp_file, output_file)
             else:
                 if ARGS.verbose:
-                    print(f"    copying {temp_file}", file=self.stdout)
-                    print(f"    to {output_file} ...", file=self.stdout)
+                    print_atomic(f"    copying {temp_file}", file=self.stdout)
+                    print_atomic(f"    to {output_file} ...", file=self.stdout)
                 # Create directory
                 dir_name = os.path.dirname(output_file)
                 if len(dir_name) > 0:
@@ -879,8 +884,8 @@ class Step:
         assert not self.copy_outputs
         for output_file, progress_file in self.in_progress.items():
             if ARGS.verbose:
-                print(f"    moving {progress_file}", file=self.stdout)
-                print(f"    to {output_file} ...", file=self.stdout)
+                print_atomic(f"    moving {progress_file}", file=self.stdout)
+                print_atomic(f"    to {output_file} ...", file=self.stdout)
             os.replace(progress_file, output_file)
         self.in_progress.clear()
 
@@ -939,11 +944,11 @@ def main():
     except Interrupted:
         pass
     except Exception as e:
-        print(f"ERROR: {e}", file=sys.stderr)
+        print_atomic(f"ERROR: {e}", file=sys.stderr)
         error_code = 1
 
     if STOP.is_set():
-        print("interrupted", file=sys.stderr)
+        print_atomic("interrupted", file=sys.stderr)
         error_code = 130
     sys.exit(error_code)
 
