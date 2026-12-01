@@ -272,13 +272,16 @@ class Targets:
 
     # Execute all jobs in the targets with the given names, return the exit code
     def run(self, names):
+        # Check all names before running anything
+        for target in names:
+            if target not in self.targets:
+                raise ArgumentError(f"invalid target {target}")
+
         error_code = 0
         POOL = concurrent.futures.ThreadPoolExecutor(max_workers=ARGS.jobs)
         for target in names:
             if STOP.is_set():
                 break
-            if target not in self.targets:
-                raise ArgumentError(f"invalid target {target}")
             if not ARGS.quiet:
                 print(f'=== TARGET: {target}')
             for r in POOL.map(Job.run, [ Job(t['job']) for t in self.targets[target] ]):

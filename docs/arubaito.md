@@ -188,6 +188,7 @@ targets:
 * Targets named on the command line run **one after another**, in the order given.
   Put targets that others depend on first, e.g. the reference samples before the
   samples that use them.
+* If any of them is not defined, arubaito reports it and runs nothing.
 * Jobs **within** a target are independent and can run in parallel:
   `--jobs 4` runs up to four at a time.
 * `all` stands for all top-level targets.

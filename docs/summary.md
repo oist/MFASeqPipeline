@@ -224,6 +224,7 @@ targets:
   So dependencies between jobs (e.g. reference samples, genome index) are handled
   by putting them in separate targets and listing those first.
 * `all` expands to all **top-level** target names.
+* All target names are checked first; if one is not defined, nothing runs.
 * With no target, a single job runs with only the global configuration.
 * Everything from the first `KEY=VALUE` argument on is a setting override;
   values are parsed as YAML (`windowsize=5000`, `steps=[map]`), and a value that
