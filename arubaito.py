@@ -239,27 +239,35 @@ class Config:
         # and }}}}, which format_map() then undoes to arrive at the original
         # string. This makes it possible to use {{ and }} to represent { and }
         # despite our iterated calls of format_map()
-        vq = value.replace("{{", "{{{{").replace("}}", "}}}}")
-        try:
-            vp = vq.format_map(cfg)
-        except KeyError as e:
-            raise ConfigurationError(f"configuration key {e} is undefined during expansion of:\n{value}")
-        i = 0
+        # stack holds the original value and the results of each round of
+        # expansion, for error messages
         stack = [value]
+        vp = Config.expand_once(value, cfg, stack)
+        i = 0
         while value != vp:
             if i > 100:
               raise ConfigurationError(f"expansion does not terminate (circular variable references?) for:\n{stack[0]}")
             value = vp
-            # Same quoting of {{ and }} as above
-            vq = value.replace("{{", "{{{{").replace("}}", "}}}}")
             stack.append(value)
-            try:
-                vp = vq.format_map(cfg)
-            except KeyError as e:
-                ctxt = "\nproduced by expanding\n".join(reversed(stack))
-                raise ConfigurationError(f"configuration key {e} is undefined during expansion of:\n{ctxt}")
+            vp = Config.expand_once(value, cfg, stack)
             i += 1
         return value.replace("{{", "{").replace("}}", "}")
+
+    # One round of expansion of value, see expand(). stack lists value and the
+    # values it was produced from, for error messages.
+    @staticmethod
+    def expand_once(value, cfg, stack):
+        # Quote {{ and }}, see expand()
+        vq = value.replace("{{", "{{{{").replace("}}", "}}}}")
+        try:
+            return vq.format_map(cfg)
+        except KeyError as e:
+            ctxt = "\nproduced by expanding\n".join(reversed(stack))
+            raise ConfigurationError(f"configuration key {e} is undefined during expansion of:\n{ctxt}")
+        except (ValueError, IndexError, AttributeError, TypeError) as e:
+            # E.g. a single { or }, or {} -- format_map()'s messages don't say where
+            ctxt = "\nproduced by expanding\n".join(reversed(stack))
+            raise ConfigurationError(f"invalid use of {{ or }} in:\n{ctxt}\n({e}). Write {{{{ and }}}} for literal braces.")
 
 # The targets defined in the configuration, mapping each target name to its jobs.
 # There is a single instance, Targets.instance, which main() creates once the

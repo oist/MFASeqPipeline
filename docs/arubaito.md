@@ -90,7 +90,9 @@ bam_file: '{out_dir}/{sample}.bam'
   again, until nothing changes. Above, `{bam_file}` becomes
   `/data/myproject/results/exp1.bam`.
 * `{{` and `}}` stand for literal `{` and `}`. This is needed for shell syntax in
-  scripts, e.g. `"${{files[@]}}"` or `awk '{{ print $2 }}'`.
+  scripts, e.g. `"${{files[@]}}"` or `awk '{{ print $2 }}'`. A single `{` or `}`,
+  or `{}` as in `find -exec ... {} \;`, is an error, reported with the text it
+  occurs in.
 * Expansion happens **when a step runs**, using the variables of that job and step.
   So a global setting like `bam_file` may refer to `{sample}`, which only targets
   define.
