@@ -58,8 +58,6 @@ parser.add_argument("targets", nargs="*", metavar="target_group",
 parser.add_argument("settings", nargs="*", metavar="KEY=VALUE",
                     help="override config file settings")
 
-CFG_SEARCHPATH = [ "./", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines") ]
-
 # Set by the SIGINT handler. Running steps receive Ctrl-C from the terminal
 # themselves; arubaito only stops starting new jobs and steps.
 STOP = threading.Event()
@@ -70,115 +68,181 @@ def handle_sigint(signum, frame):
         print("interrupted, waiting for running steps to finish", file=sys.stderr)
 
 # Set later
-CFG = None
 ARGS = None
-CFG_CMDLINE = None
 TARGETS = None
 
-# Load config
-#
-# loading lists the files whose loading is in progress, i.e. the chain of "use"
-# entries that led to this file. It is used to detect circular "use" entries.
-def load_config(name, loading=()):
-    # Turn config name into a filename
-    file_name = f"{name}.yaml" if not name.endswith(".yaml") else name
-    name = name if not name.endswith(".yaml") else name[0:-5]
-    # Locate file on search path
-    file_path = None
-    for dir in CFG_SEARCHPATH:
-        candidate = os.path.join(dir, file_name)
-        if os.path.exists(candidate):
-            file_path = candidate
-            break
-    if file_path is None:
-        raise ConfigurationError(f"unable to locate configuration file {file_name}")
-    # Refuse to load a file that (indirectly) uses itself
-    real_path = os.path.realpath(file_path)
-    if real_path in [ p for p, _ in loading ]:
-        chain = " -> ".join([ f for _, f in loading ] + [ file_path ])
-        raise ConfigurationError(f"circular 'use': {chain}")
-    loading = loading + ((real_path, file_path),)
-    # Load configuration. An empty file is an empty configuration.
-    with open(file_path, "r") as cfg_file:
-        cfg = yaml.safe_load(cfg_file)
-    if cfg is None:
-        cfg = {}
-    if not isinstance(cfg, dict):
-        raise ConfigurationError(f"configuration file {file_path} must contain a mapping, but contains a {type(cfg).__name__}")
-    # Set _<name>_dir to the directory that contains the configuration file,
-    # this allows pipelines to refer to tools by a relative path. If the
-    # configuration was given as a path, <name> is the file's base name.
-    cfg[f"_{os.path.basename(name)}_dir"] = os.path.dirname(file_path)
-    # Recursively load configurations listed in "use"
-    if "use" in cfg:
-        base_names = cfg["use"]
-        if isinstance(base_names, str):
-            base_names = [ base_names ]
-        if not isinstance(base_names, list) or not all([ isinstance(v, str) for v in base_names ]):
-            raise ConfigurationError("'use' must be a string or a list of string of configurations to load")
-        for base_name in base_names:
-            base = load_config(base_name, loading)
-            base.update(cfg)
-            cfg = base
-    return cfg
+# The configuration of the run: the merged configuration files, and the settings
+# given on the command line. There is a single instance, Config.instance, which
+# main() creates. The static methods look up and expand variables in a context,
+# e.g. the configuration of a job or a step.
+class Config:
+    # Directories searched for configuration files
+    SEARCH_PATH = [ "./", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines") ]
 
-# Return the value of a boolean setting, which must be True or False
-def cfg_bool(cfg, name, default=False):
-    value = cfg.get(name, default)
-    if not isinstance(value, bool):
-        raise ConfigurationError(f"{name} must be True or False, not '{value}'")
-    return value
+    # The single instance
+    instance = None
 
-# Return the value of variable name, which must be defined
-def cfg_get(cfg, name):
-    try:
-        return cfg[name]
-    except KeyError:
-        raise ConfigurationError(f"variable '{name}' is not defined") from None
+    def __init__(self):
+        if Config.instance is not None:
+            raise RuntimeError("Config is a singleton, use Config.instance")
+        Config.instance = self
+        # The merged configuration files, set by load()
+        self.files = None
+        # The command-line cfg overrides, set by apply_settings()
+        self.cmdline = None
 
-# Return the expanded value of variable name, which must be defined and a string
-def expand_var(cfg, name):
-    value = cfg_get(cfg, name)
-    if not isinstance(value, str):
-        raise ConfigurationError(f"variable '{name}' must be a string, but is {value!r}")
-    return expand(value, cfg)
+    # Load configuration file name, the one given on the command line
+    def load(self, name):
+        self.files = Config.load_file(name)
 
-# Function to expand configuration settings
-def expand(value, cfg):
-    if not isinstance(value, str):
-        raise ConfigurationError(f"expected a string but found {value!r}")
+    # Split the command-line arguments targets_or_settings into actual targets and
+    # KEY=VALUE settings. Put the settings and steps (from --steps) into cmdline,
+    # and return the targets.
+    def apply_settings(self, targets_or_settings, steps):
+        self.cmdline = {}
+
+        # Steps is special-cased to support comma-separated lists
+        if steps is not None:
+            self.cmdline["steps"] = steps
+
+        targets = []
+        in_targets = True
+        for i in range(0, len(targets_or_settings)):
+            arg = targets_or_settings[i]
+            in_targets = in_targets and "=" not in arg
+            if in_targets:
+                if arg == "all":
+                    if not self.files.get("targets"):
+                        raise ArgumentError("target 'all' requested, but the configuration defines no targets")
+                    targets.extend(self.files["targets"].keys())
+                else:
+                    targets.append(arg)
+            else:
+                key_value = arg.split("=", maxsplit=1)
+                if len(key_value) < 2:
+                    raise ArgumentError(f"invalid argument {arg}, must be of the form KEY=VALUE")
+                try:
+                    key, value = key_value[0], yaml.safe_load(io.StringIO(key_value[1]))
+                except yaml.YAMLError as e:
+                    raise ArgumentError(f"invalid YAML syntax in: {key_value[0]}={key_value[1]}\n{e}") from e
+                self.cmdline[key] = value
+        return targets
+
+    # The configuration of a job with the given variables: settings from the
+    # command line win over the job's variables, which win over the files
+    def job_context(self, variables):
+        return ChainMap(self.cmdline, variables, self.files)
+
+    # Load configuration file name and the files it uses, and return the merged
+    # configuration.
+    #
+    # loading lists the files whose loading is in progress, i.e. the chain of "use"
+    # entries that led to this file. It is used to detect circular "use" entries.
+    @staticmethod
+    def load_file(name, loading=()):
+        # Turn config name into a filename
+        file_name = f"{name}.yaml" if not name.endswith(".yaml") else name
+        name = name if not name.endswith(".yaml") else name[0:-5]
+        # Locate file on search path
+        file_path = None
+        for dir in Config.SEARCH_PATH:
+            candidate = os.path.join(dir, file_name)
+            if os.path.exists(candidate):
+                file_path = candidate
+                break
+        if file_path is None:
+            raise ConfigurationError(f"unable to locate configuration file {file_name}")
+        # Refuse to load a file that (indirectly) uses itself
+        real_path = os.path.realpath(file_path)
+        if real_path in [ p for p, _ in loading ]:
+            chain = " -> ".join([ f for _, f in loading ] + [ file_path ])
+            raise ConfigurationError(f"circular 'use': {chain}")
+        loading = loading + ((real_path, file_path),)
+        # Load configuration. An empty file is an empty configuration.
+        with open(file_path, "r") as cfg_file:
+            cfg = yaml.safe_load(cfg_file)
+        if cfg is None:
+            cfg = {}
+        if not isinstance(cfg, dict):
+            raise ConfigurationError(f"configuration file {file_path} must contain a mapping, but contains a {type(cfg).__name__}")
+        # Set _<name>_dir to the directory that contains the configuration file,
+        # this allows pipelines to refer to tools by a relative path. If the
+        # configuration was given as a path, <name> is the file's base name.
+        cfg[f"_{os.path.basename(name)}_dir"] = os.path.dirname(file_path)
+        # Recursively load configurations listed in "use"
+        if "use" in cfg:
+            base_names = cfg["use"]
+            if isinstance(base_names, str):
+                base_names = [ base_names ]
+            if not isinstance(base_names, list) or not all([ isinstance(v, str) for v in base_names ]):
+                raise ConfigurationError("'use' must be a string or a list of string of configurations to load")
+            for base_name in base_names:
+                base = Config.load_file(base_name, loading)
+                base.update(cfg)
+                cfg = base
+        return cfg
+
+    # Return the value of a boolean setting, which must be True or False
+    @staticmethod
+    def get_bool(cfg, name, default=False):
+        value = cfg.get(name, default)
+        if not isinstance(value, bool):
+            raise ConfigurationError(f"{name} must be True or False, not '{value}'")
+        return value
+
+    # Return the value of variable name, which must be defined
+    @staticmethod
+    def get_var(cfg, name):
+        try:
+            return cfg[name]
+        except KeyError:
+            raise ConfigurationError(f"variable '{name}' is not defined") from None
+
+    # Return the expanded value of variable name, which must be defined and a string
+    @staticmethod
+    def expand_var(cfg, name):
+        value = Config.get_var(cfg, name)
+        if not isinstance(value, str):
+            raise ConfigurationError(f"variable '{name}' must be a string, but is {value!r}")
+        return Config.expand(value, cfg)
+
+    # Function to expand configuration settings
+    @staticmethod
+    def expand(value, cfg):
+        if not isinstance(value, str):
+            raise ConfigurationError(f"expected a string but found {value!r}")
     
-    # format_map() uses {{ and }} to represent literal { and }, i.e.
-    # double-curly braces are replaced by single braces. This works fine
-    # if format_map() is called once, but not if it's called repeatedly
-    # until no more replacements are made -- it will eventually reduce
-    # any number of curly braces to a single one, and then interpret it,
-    # leaving users with no way of producing strings that contain single
-    # curly braces. We thus 'quote' {{ and }} by replacing them with {{{{
-    # and }}}}, which format_map() then undoes to arrive at the original
-    # string. This makes it possible to use {{ and }} to represent { and }
-    # despite our iterated calls of format_map()
-    vq = value.replace("{{", "{{{{").replace("}}", "}}}}")
-    try:
-        vp = vq.format_map(cfg)
-    except KeyError as e:
-        raise ConfigurationError(f"configuration key {e} is undefined during expansion of:\n{value}")
-    i = 0
-    stack = [value]
-    while value != vp:
-        if i > 100:
-          raise ConfigurationError(f"expansion does not terminate (circular variable references?) for:\n{stack[0]}")
-        value = vp
-        # Same quoting of {{ and }} as above
+        # format_map() uses {{ and }} to represent literal { and }, i.e.
+        # double-curly braces are replaced by single braces. This works fine
+        # if format_map() is called once, but not if it's called repeatedly
+        # until no more replacements are made -- it will eventually reduce
+        # any number of curly braces to a single one, and then interpret it,
+        # leaving users with no way of producing strings that contain single
+        # curly braces. We thus 'quote' {{ and }} by replacing them with {{{{
+        # and }}}}, which format_map() then undoes to arrive at the original
+        # string. This makes it possible to use {{ and }} to represent { and }
+        # despite our iterated calls of format_map()
         vq = value.replace("{{", "{{{{").replace("}}", "}}}}")
-        stack.append(value)
         try:
             vp = vq.format_map(cfg)
         except KeyError as e:
-            ctxt = "\nproduced by expanding\n".join(reversed(stack))
-            raise ConfigurationError(f"configuration key {e} is undefined during expansion of:\n{ctxt}")
-        i += 1
-    return value.replace("{{", "{").replace("}}", "}")
+            raise ConfigurationError(f"configuration key {e} is undefined during expansion of:\n{value}")
+        i = 0
+        stack = [value]
+        while value != vp:
+            if i > 100:
+              raise ConfigurationError(f"expansion does not terminate (circular variable references?) for:\n{stack[0]}")
+            value = vp
+            # Same quoting of {{ and }} as above
+            vq = value.replace("{{", "{{{{").replace("}}", "}}}}")
+            stack.append(value)
+            try:
+                vp = vq.format_map(cfg)
+            except KeyError as e:
+                ctxt = "\nproduced by expanding\n".join(reversed(stack))
+                raise ConfigurationError(f"configuration key {e} is undefined during expansion of:\n{ctxt}")
+            i += 1
+        return value.replace("{{", "{").replace("}}", "}")
 
 # Add targets from dictionary tdefs into global TARGETS list
 def add_targets(tdefs, tpath=[], tcfg=None):
@@ -279,7 +343,7 @@ class Job:
     def __init__(self, variables):
         # Job-specific config. Once the temporary directory exists, a layer on
         # top binds tmp_dir to it.
-        self.cfg = ChainMap(CFG_CMDLINE, variables, CFG)
+        self.cfg = Config.instance.job_context(variables)
         # Temporary directory for job, created by create_tmp_dir()
         self.tmp_dir = None
         # Keep track for each file whether the newest version is in tmp, maps
@@ -304,7 +368,7 @@ class Job:
             if STOP.is_set():
                 raise Interrupted()
             self.create_tmp_dir()
-            for step_name in cfg_get(self.cfg, "steps"):
+            for step_name in Config.get_var(self.cfg, "steps"):
                 if STOP.is_set():
                     raise Interrupted()
                 Step(self, step_name).execute()
@@ -316,7 +380,7 @@ class Job:
     # Create temporary directory for job. Its name starts with tmp_dir, so a
     # tmp_dir without a directory part creates it in the current directory.
     def create_tmp_dir(self):
-        tmp_dir_cfg = expand_var(self.cfg, "tmp_dir")
+        tmp_dir_cfg = Config.expand_var(self.cfg, "tmp_dir")
         tmp_dir_base = os.path.dirname(tmp_dir_cfg) or "."
         tmp_dir_prefix = os.path.basename(tmp_dir_cfg)
         os.makedirs(tmp_dir_base, exist_ok=True)
@@ -428,8 +492,8 @@ class Step:
 
         # Check whether we should copy input files to tmp_dir and read from there,
         # and whether we should create outputs in tmp_dir and copy from there
-        self.copy_inputs = cfg_bool(self.cfg, "execute_copy_inputs")
-        self.copy_outputs = cfg_bool(self.cfg, "execute_copy_outputs")
+        self.copy_inputs = Config.get_bool(self.cfg, "execute_copy_inputs")
+        self.copy_outputs = Config.get_bool(self.cfg, "execute_copy_outputs")
 
         self.bind_inputs()
         self.bind_outputs()
@@ -459,10 +523,10 @@ class Step:
     # NOTE: Expansion of file names takes place in the *job* context, since the
     # names are supposed to agree between different steps
     def expand_paths(self):
-        self.input_files = [expand_var(self.job.cfg, f) for f in self.input_names]
-        self.output_files = [expand_var(self.job.cfg, f) for f in self.output_names]
+        self.input_files = [Config.expand_var(self.job.cfg, f) for f in self.input_names]
+        self.output_files = [Config.expand_var(self.job.cfg, f) for f in self.output_names]
         if "log_file" in self.cfg:
-            self.log_file = expand_var(self.cfg, "log_file")
+            self.log_file = Config.expand_var(self.cfg, "log_file")
         else:
             self.log_file = None
 
@@ -527,7 +591,7 @@ class Step:
             # reason is again that the expansion must agree between steps. For the temp file
             # we could in principle allow step-specific overrides, but then the name of the
             # temp file would depend on the step which created it, which seems silly.
-            input_file = expand_var(job_cfg, input_name)
+            input_file = Config.expand_var(job_cfg, input_name)
             # Skip inputs which expand to an empty string
             if input_file == "":
                 step_cfg[input_name] = ""
@@ -588,7 +652,7 @@ class Step:
     def bind_outputs(self):
         job_cfg, step_cfg, tempfiles = self.job.cfg, self.cfg, self.job.tempfiles
         for output_name in self.output_names:
-            output_file = expand_var(job_cfg, output_name)
+            output_file = Config.expand_var(job_cfg, output_name)
             # Skip outputs which expand to an empty string
             if output_file == "":
                 step_cfg[output_name] = ""
@@ -639,11 +703,11 @@ class Step:
         subprocess_failed = None
         try:
             # Create script file
-            shell = expand_var(step_cfg, "shell")
+            shell = Config.expand_var(step_cfg, "shell")
             (fd, step_cfg["script_file"]) = tempfile.mkstemp(dir=self.job.tmp_dir)
             with os.fdopen(fd, "w") as f:
                 f.write(f"#!{shell}\n")
-                f.write(expand(self.script, step_cfg))
+                f.write(Config.expand(self.script, step_cfg))
             os.chmod(step_cfg["script_file"], 0o755)
             # Echo script for debugging purposes
             if ARGS.verbose:
@@ -654,7 +718,7 @@ class Step:
                         print(f"    | {l}", file=self.stdout)
 
             # Run script
-            execute_cmd = expand_var(step_cfg, "execute_cmd")
+            execute_cmd = Config.expand_var(step_cfg, "execute_cmd")
             if ARGS.verbose:
                 print(f"    executor: {execute_cmd}", file=self.stdout)
                 if not ARGS.dry:
@@ -678,7 +742,7 @@ class Step:
     # final location. Only complain about missing outputs for steps that succeeded.
     def collect_outputs(self, subprocess_failed):
         for output_name in self.output_names:
-            output_file = expand_var(self.job.cfg, output_name)
+            output_file = Config.expand_var(self.job.cfg, output_name)
             # Skip outputs which expand to an empty string
             if output_file == "":
                 continue
@@ -734,7 +798,7 @@ class Step:
 
 # Parse the command line. The parser cannot actually distinguish between targets
 # and configuration overrides, and thus puts all extra arguments in targets, see
-# apply_targets_and_settings().
+# Config.apply_settings().
 def parse_command_line():
     global ARGS
     ARGS = parser.parse_args()
@@ -745,46 +809,12 @@ def parse_command_line():
     if ARGS.catch is None:
         ARGS.catch = (len(ARGS.targets) > 0)
 
-# Split ARGS.targets into actual targets and settings, and put the settings and
-# --steps into CFG_CMDLINE, the command-line cfg overrides
-def apply_targets_and_settings():
-    global CFG_CMDLINE
-    CFG_CMDLINE = {}
-
-    # Steps is special-cased to support comma-separated lists
-    if ARGS.steps is not None:
-        CFG_CMDLINE["steps"] = ARGS.steps
-
-    targets_or_settings = ARGS.targets
-    in_targets = True
-    ARGS.targets = []
-    ARGS.settings = []
-    for i in range(0, len(targets_or_settings)):
-        arg = targets_or_settings[i]
-        in_targets = in_targets and "=" not in arg
-        if in_targets:
-            if arg == "all":
-                if not CFG.get("targets"):
-                    raise ArgumentError("target 'all' requested, but the configuration defines no targets")
-                ARGS.targets.extend(CFG["targets"].keys())
-            else:
-                ARGS.targets.append(arg)
-        else:
-            key_value = arg.split("=", maxsplit=1)
-            if len(key_value) < 2:
-                raise ArgumentError(f"invalid argument {arg}, must be of the form KEY=VALUE")
-            try:
-                key, value = key_value[0], yaml.safe_load(io.StringIO(key_value[1]))
-            except yaml.YAMLError as e:
-                raise ArgumentError(f"invalid YAML syntax in: {key_value[0]}={key_value[1]}\n{e}") from e
-            CFG_CMDLINE[key] = value
-
 # Build the list of targets
 def build_targets():
     global TARGETS
     TARGETS = {}
-    if "targets" in CFG:
-        add_targets(CFG["targets"])
+    if "targets" in Config.instance.files:
+        add_targets(Config.instance.files["targets"])
 
 # List all targets and their jobs (--list-targets)
 def list_targets():
@@ -819,8 +849,6 @@ def run_targets():
     return error_code
 
 def main():
-    global CFG
-
     # Make output unbuffered
     sys.stdout = io.TextIOWrapper(open(sys.stdout.fileno(), 'wb', 0), write_through=True)
 
@@ -831,8 +859,11 @@ def main():
         # On Ctrl-C, let running steps end and start no new ones (see STOP)
         signal.signal(signal.SIGINT, handle_sigint)
 
-        CFG = load_config(ARGS.config)
-        apply_targets_and_settings()
+        config = Config()
+        config.load(ARGS.config)
+        # The parser puts targets and settings together into ARGS.targets
+        ARGS.targets = config.apply_settings(ARGS.targets, ARGS.steps)
+        ARGS.settings = []
         build_targets()
 
         # List targets if requested and exit
