@@ -127,15 +127,6 @@ Arrange the input files like this:
 /data/myproject/fastq/stat2_r1.fastq.gz  /data/myproject/fastq/stat2_r2.fastq.gz
 /data/myproject/fastq/exp1_r1.fastq.gz   /data/myproject/fastq/exp1_r2.fastq.gz
 /data/myproject/fastq/exp2_r1.fastq.gz   /data/myproject/fastq/exp2_r2.fastq.gz
-/data/myproject/meta/growthrates.tab     # growth rates of exp1 and exp2
-```
-
-`growthrates.tab` lists each growing sample's growth rate in 1/hour, tab-separated
-(see [docs/growthrates_format.md](docs/growthrates_format.md)):
-
-```
-exp1	1.386
-exp2	0.693
 ```
 
 Create the project file `myproject.yaml`:
@@ -163,9 +154,15 @@ targets:
     targets:
       - sample: exp1
         reference: stat1
+        growthrate_perhour: 1.386   # exponential growth rate, in 1/hour
       - sample: exp2
         reference: stat2
+        growthrate_perhour: 0.693
 ```
+
+velogp needs each growing sample's growth rate, set here with
+`growthrate_perhour`. With many samples, list them in a file instead (see
+[docs/growthrates_format.md](docs/growthrates_format.md)).
 
 velogp looks up the replication origins in `genome.gff`, by default all
 features of type `origin_of_replication`. Set `origins` to select them by name
