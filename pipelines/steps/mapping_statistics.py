@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-import sys
+import argparse
 import statistics
 import pysam
 from collections import namedtuple
 
-bam_file = sys.argv[1]
-stats_file = sys.argv[2]
+PARSER = argparse.ArgumentParser(description="Count total, mapped and properly paired reads of a BAM file, "
+                                             "and report the median read length and insert size")
+PARSER.add_argument("bam_file", help="BAM file to read")
+PARSER.add_argument("stats_file", help="file to write the statistics to")
+ARGS = PARSER.parse_args()
+bam_file = ARGS.bam_file
+stats_file = ARGS.stats_file
 
 Stats = namedtuple("Stats", ["total_reads", "mapped_reads", "properly_paired_reads", "insert_size", "read_length"])
 

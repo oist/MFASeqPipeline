@@ -15,6 +15,11 @@ Homepage = "https://github.com/oist/MFASeqPipeline"
 
 [project.scripts]
 arubaito = "mfaseq_pipeline.arubaito:main"
+mfaseqpipeline_mappability = "mfaseq_pipeline.cli:mappability"
+mfaseqpipeline_mapstats = "mfaseq_pipeline.cli:mapstats"
+mfaseqpipeline_abundance = "mfaseq_pipeline.cli:abundance"
+velogp = "mfaseq_pipeline.cli:velogp"
+velomix = "mfaseq_pipeline.cli:velomix"
 
 # The repository root is the package: the engine (arubaito.py), env.yaml and pipelines/
 # (the pipeline YAML files and their helper scripts in pipelines/steps/) are

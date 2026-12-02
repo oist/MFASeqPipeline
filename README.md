@@ -57,6 +57,11 @@ command and in the URL of `env.yaml` above. The pipelines
 are found inside the installed package, so project files can live in any
 directory. Run `arubaito` from the directory that contains your project file.
 
+The helper scripts the pipelines run can also be used on their own, as the
+commands `mfaseqpipeline_mappability`, `mfaseqpipeline_mapstats` and
+`mfaseqpipeline_abundance`, and the bundled VeloGP as `velogp` and `velomix`.
+Each command lists its options with `--help`.
+
 ### Alternative: running from a clone without installing
 
 Instead of installing with pip, you can also check out the repository, create
