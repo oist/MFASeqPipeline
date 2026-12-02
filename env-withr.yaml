@@ -14,7 +14,8 @@ dependencies:
   - pysam
   - biopython
   - bcbio-gff
-  - pytorch>=2.5
+  # CPU build: VeloGP does not use the GPU, and the CUDA build is several GB larger
+  - pytorch>=2.5=cpu_*
   - numpy
   - pandas
   - scipy

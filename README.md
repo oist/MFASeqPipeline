@@ -45,6 +45,11 @@ conda env create -f env.yaml
 conda activate mfa_pipeline
 ```
 
+The environment contains the CPU build of PyTorch, also on machines with a GPU:
+VeloGP does not use the GPU, and the CUDA build is several GB larger. Installed
+into another environment, MFASeqPipeline works with whichever PyTorch build
+that environment has.
+
 Then install MFASeqPipeline into it:
 
 ```bash
