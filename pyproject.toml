@@ -7,7 +7,7 @@ name = "mfaseq-pipeline"
 version = "1.0.0"
 description = "Pipelines for marker frequency analysis (MFA-seq) data, run by the arubaito workflow engine"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 dependencies = ["pyyaml"]
 
 [project.urls]
