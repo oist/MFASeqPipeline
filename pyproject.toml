@@ -30,7 +30,7 @@ package-dir = { "mfaseq_pipeline" = "." }
 packages = ["mfaseq_pipeline"]
 
 [tool.setuptools.package-data]
-mfaseq_pipeline = ["env.yaml", "env-withr.yaml", "pipelines/*.yaml", "pipelines/steps/**/*"]
+mfaseq_pipeline = ["env.yaml", "env-full.yaml", "pipelines/*.yaml", "pipelines/steps/**/*"]
 
 [tool.setuptools.exclude-package-data]
 mfaseq_pipeline = ["pipelines/steps/**/.git", "pipelines/steps/**/__pycache__/*", "pipelines/steps/**/*.pyc",

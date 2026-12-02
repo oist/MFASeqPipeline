@@ -32,7 +32,7 @@ the external tools the pipelines use (bwa, samtools, sra-tools, Subread,
 PyTorch, …). First download the environment file and create and
 activate the environment (to also run the optional `fastqc` and `abundance_plot`
 steps, which need FastQC and gnuplot, or the outdated `velocity_oscillation`
-step, which needs R, use `env-withr.yaml` instead of `env.yaml`):
+step, which needs R, use `env-full.yaml` instead of `env.yaml`):
 
 ```bash
 curl -O https://raw.githubusercontent.com/oist/MFASeqPipeline/latest-release/env.yaml

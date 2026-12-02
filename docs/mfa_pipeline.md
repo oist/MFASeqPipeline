@@ -127,7 +127,7 @@ Maps read pairs with `bwa mem`, then sorts and indexes the alignments with
 
 Runs [FastQC](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/)
 quality control on the mapped reads. Optional: not among the default steps.
-Needs FastQC, which only the conda environment `env-withr.yaml` contains, not
+Needs FastQC, which only the conda environment `env-full.yaml` contains, not
 `env.yaml`.
 
 * **Input** `bam_file`.
@@ -182,7 +182,7 @@ only the `sample_*` columns are filled. It also switches `velogp` and
 Plots the abundance profile with gnuplot, showing well and badly mappable
 windows separately. The plot is set by `abundance_plot_cmd`. Optional: not
 among the default steps. Needs gnuplot, which only the conda environment
-`env-withr.yaml` contains, not `env.yaml`.
+`env-full.yaml` contains, not `env.yaml`.
 
 * **Input** `abundance_file`.
 * **Output** `abundance_plot` (`{sample}.abd.w{windowsize}bp.pdf`): PDF.
@@ -190,7 +190,7 @@ among the default steps. Needs gnuplot, which only the conda environment
 ### velocity_oscillation
 
 **Outdated**: use [velogp](#velogp) instead. Needs R, which only the conda
-environment `env-withr.yaml` contains, not `env.yaml`.
+environment `env-full.yaml` contains, not `env.yaml`.
 
 Fits a model of replication fork speed to the abundance ratio. The model has
 constant or oscillating speed, with or without diffusion. It assumes a
