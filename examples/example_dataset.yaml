@@ -1,6 +1,12 @@
 project: ExampleProject
-# Pipeline to use, either mfa_pipeline (paired-end reads) or mfa_se_pipeline (single-end reads)
-use: mfa_se_pipeline
+# Files to use. local runs steps on this machine (replace it with slurm to submit
+# them to a Slurm cluster, or run arubaito with --use slurm, which wins over this
+# file). It must come first: earlier entries win, and the pipeline uses slurm.
+# The pipeline is either mfa_pipeline (paired-end reads) or mfa_se_pipeline
+# (single-end reads).
+use:
+  - local
+  - mfa_se_pipeline
 # Files containing reads in compressed FASTQ format
 # Note: The single-end pipeline uses read_file, the paired-end
 # pipeline uses read1_file and read2_file.
@@ -25,9 +31,10 @@ genome_file: /path/to/reference/genome_file.fasta
 gff_file: /path/to/reference/genome_file.gff
 # Size of window over which the coverage is averaged
 windowsize: 10k
-# Command used to run individual steps
-# Note: To run steps on a slurm cluster, use an execute_cmd like
-# execute_cmd: srun -p compute --mem={step_memory_gb}G -c {step_cores} {script_file}
+# Command used to run individual steps, and whether to copy inputs and outputs.
+# local (see use above) sets these to run steps locally without copying, slurm to
+# submit them with srun and copy outputs. To customize them, set execute_cmd,
+# execute_copy_inputs and execute_copy_outputs here.
 # When running on a cluster, it may be that not all storage is accessible from the
 # cluster nodes, or that only accessible read-only. In the case of read-only data,
 # set execute_copy_outputs to true to have jobs create output files within tmp_dir
@@ -37,9 +44,6 @@ windowsize: 10k
 # must point to storage that is accessible *both* from the system running the pipeline
 # from the cluster nodes executing scripts. Shared-nothing clusters are currently not
 # supported.
-execute_cmd: '{script_file}'
-execute_copy_inputs: False
-execute_copy_outputs: False
 # Targets and target groups definitions. Each target group (stationary and exponential
 # below) comprises a list of targetss. Each target consists of a list of variables to set,
 # and the steps that are to be executed for that target. Targets can define and override

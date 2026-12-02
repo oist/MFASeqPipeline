@@ -141,12 +141,11 @@ exp2	0.693
 Create the project file `myproject.yaml`:
 
 ```yaml
-use: mfa_pipeline
+use:
+  - local                       # run steps on this machine instead of with Slurm
+  - mfa_pipeline
 project: myproject
 base_dir: /data                 # project directory is {base_dir}/{project}
-# Run steps on this machine instead of submitting them with Slurm
-execute_cmd: '{script_file}'
-execute_copy_outputs: False
 cores: 4                        # cores per step
 targets:
   genome:
@@ -194,8 +193,8 @@ Results are written to `/data/myproject/results/`. The main ones are:
 
 Steps whose outputs already exist are skipped, so you can rerun the same command
 after adding samples or fixing a failed step. To run on a Slurm cluster, remove
-the `execute_cmd` and `execute_copy_outputs` lines (see
-[HPC clusters](docs/arubaito.md#hpc-clusters)).
+`local` from `use`, or keep it and run with `--use slurm`, which wins over the
+project file (see [HPC clusters](docs/arubaito.md#hpc-clusters)).
 
 ## Documentation
 

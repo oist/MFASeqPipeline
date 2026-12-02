@@ -36,13 +36,11 @@ the genome and its annotation are at `/data/genome.fasta` and `/data/genome.gff`
 
 ```yaml
 use:
+  - local                       # run steps on this machine instead of with Slurm
   - rnaseq_pipeline
   - mfa_pipeline
 project: myproject
 base_dir: /data                 # project_dir = /data/myproject
-# Run steps locally instead of with Slurm
-execute_cmd: '{script_file}'
-execute_copy_outputs: False
 cores: 4
 targets:
   genome:
@@ -65,6 +63,7 @@ earlier entry wins, so its `genome_file` and `gff_file` replace the defaults:
 
 ```yaml
 use:
+  - local                       # run steps on this machine instead of with Slurm
   - refseq_pipeline
   - rnaseq_pipeline
   - mfa_pipeline

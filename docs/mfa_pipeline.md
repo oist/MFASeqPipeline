@@ -35,12 +35,11 @@ paired-end FASTQ files:
 Create `myproject.yaml`:
 
 ```yaml
-use: mfa_pipeline
+use:
+  - local                       # run steps on this machine instead of with Slurm
+  - mfa_pipeline
 project: myproject
 base_dir: /data                 # project_dir = {base_dir}/{project}
-# Run steps locally instead of with Slurm
-execute_cmd: '{script_file}'
-execute_copy_outputs: False
 cores: 4
 targets:
   genome:
@@ -70,8 +69,9 @@ Results go to `/data/myproject/results/`. For example,
 `exp.abd.w10kbp.gz` holds the abundances and `exp.velogp.vt.gz` the fitted fork
 speed over time. Each step writes a log file next to its results, e.g.
 `exp.mapstats.log` or, with the window size added, `exp.abundance.w10kbp.log`.
-To run on a Slurm cluster, drop the `execute_cmd` and
-`execute_copy_outputs` lines; the defaults submit each step with `srun`.
+To run on a Slurm cluster, drop `local` from `use`; the defaults submit each
+step with `srun`. Or keep it and run with `--use slurm`, which wins over the
+project file.
 
 ## Main settings
 
@@ -87,7 +87,7 @@ To run on a Slurm cluster, drop the `execute_cmd` and
 | `mapping_quality` | `20` | Minimum mapping quality used for abundances and mappability |
 | `partition_default` | `compute` | Slurm partition steps are submitted to |
 | `cores`, `memory_*_gb`, `time_default` | `32`, …, `1-0` | Resources requested per step, see [Resources](arubaito.md#resources) |
-| `execute_cmd` | `srun -p '{step_partition}' …` | Executor; `'{script_file}'` runs steps locally |
+| `execute_cmd` | `srun -p '{step_partition}' …` | Executor; `use: local` (or `--use local`) runs steps locally |
 | `execute_copy_outputs` | `True` | Write outputs to `tmp_dir` first, then copy them to their final place |
 | `steps` | `genome_index` … `velogp` | Default step list: `genome_index`, `map`, `mapstats`, `mappability`, `abundance`, `velogp` |
 

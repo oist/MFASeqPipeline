@@ -29,12 +29,11 @@ per sample):
 Create `myproject.yaml`:
 
 ```yaml
-use: mfa_se_pipeline
+use:
+  - local                       # run steps on this machine instead of with Slurm
+  - mfa_se_pipeline
 project: myproject
 base_dir: /data                 # project_dir = {base_dir}/{project}
-# Run steps locally instead of with Slurm
-execute_cmd: '{script_file}'
-execute_copy_outputs: False
 cores: 4
 targets:
   genome:

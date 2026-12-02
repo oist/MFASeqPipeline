@@ -42,13 +42,11 @@ Create `public.yaml`:
 
 ```yaml
 use:
+  - local                       # run steps on this machine instead of with Slurm
   - sra_se_pipeline2
   - mfa_se_pipeline
 project: public
 base_dir: /data                 # project_dir = /data/public
-# Run steps locally instead of with Slurm
-execute_cmd: '{script_file}'
-execute_copy_outputs: False
 cores: 4
 targets:
   genome:

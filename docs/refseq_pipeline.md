@@ -19,11 +19,12 @@ access from wherever the steps run.
 Stand-alone, the pipeline only needs a few engine settings. Create `genomes.yaml`:
 
 ```yaml
-use: refseq_pipeline
+use:
+  - local                       # run steps on this machine
+  - refseq_pipeline
 project_dir: /data/myproject
 tmp_dir: /tmp/refseq-
 shell: /bin/bash
-execute_cmd: '{script_file}'
 targets:
   ecoli:
     - refseq: GCF_000005845.2
