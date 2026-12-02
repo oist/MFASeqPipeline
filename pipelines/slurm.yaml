@@ -1,0 +1,7 @@
+# Submit each step to a Slurm cluster with srun. Use with --use slurm, which
+# makes these settings win over those of the configuration file. The resources
+# are set by step_partition, step_cores, step_memory_gb and step_time, see
+# docs/arubaito.md. tmp_dir must be on storage the compute nodes can access.
+execute_cmd: srun -p '{step_partition}' --job-name='{target_label}.{step}{log_label}' --mem={step_memory_gb}G --time={step_time} -c {step_cores} {script_file}
+execute_copy_inputs: False
+execute_copy_outputs: True

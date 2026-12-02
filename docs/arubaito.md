@@ -112,7 +112,8 @@ When several places define the same variable, the first one in this list wins:
 2. `KEY=VALUE` settings on the command line, and `--steps`
 3. the job's own variables
 4. the `override` of the target groups enclosing the job, innermost first
-5. the configuration file and the files it `use`s
+5. the files given with `--use` on the command line
+6. the configuration file and the files it `use`s
 
 A step's `override` takes precedence even over the command line. For example,
 the `mapstats` step always uses one core, whatever `cores` is set to.
@@ -152,6 +153,13 @@ use:
   configuration.
 * For each loaded file `<name>.yaml`, the variable `_<name>_dir` holds the directory
   that contains it, e.g. `_mfa_pipeline_dir`.
+
+Files can also be used from the command line, with `--use a,b` or, equivalently,
+`--use a --use b`. They are looked up in the current directory first, then as if
+the configuration file used them. They **win over the configuration file** (and
+over everything it uses), and later ones win over earlier ones: `b` wins over
+`a`. This is how settings are switched without editing the project
+file, e.g. `--use local` or `--use slurm` (see [The executor](#the-executor)).
 
 ## Targets
 
@@ -239,6 +247,19 @@ To submit each step to a Slurm cluster (the default in `mfa_pipeline`):
 execute_cmd: srun -p '{step_partition}' --job-name='{target_label}.{step}{log_label}' --mem={step_memory_gb}G --time={step_time} -c {step_cores} {script_file}
 ```
 
+The files `local.yaml` and `slurm.yaml` in `pipelines/` contain these two
+setups, together with the matching copy settings (see below). Select one with
+`--use local` or `--use slurm`; it then wins over the settings in the project
+file and the pipeline. `mfa_pipeline` uses `slurm`, so without `--use`, steps
+are submitted to Slurm. To run locally by default, list `local` in the project
+file's `use`, **before** the pipeline, since earlier entries win:
+
+```yaml
+use:
+  - local
+  - mfa_pipeline
+```
+
 * The command must **wait** until the step has finished and return its exit
   status, as `srun` does. arubaito then checks the outputs and starts the next
   step.
@@ -310,3 +331,4 @@ the variables, never build file paths themselves. Later steps of the same job
 reuse copies that already exist.
 
 For local runs, set `execute_copy_outputs: False`, which saves the copying.
+`local.yaml` does this (see [The executor](#the-executor)).

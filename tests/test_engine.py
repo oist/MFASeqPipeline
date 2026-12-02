@@ -388,3 +388,29 @@ def test_use_searches_directories_of_using_files(tmp_path):
     r = run_arubaito("../top/c", env=None, cwd=cwd)
     assert r.returncode == 0
     assert (top / "out.txt.gz").read_text() == "top\n"
+
+
+# Files given with --use win over the configuration file, and later ones win over
+# earlier ones; they are searched in the current directory, then like files the
+# configuration file uses
+
+@pytest.mark.parametrize("args, expected", [
+    ([], "c c c"),
+    (["--use", "a"], "a a c"),
+    (["--use", "a,b"], "b a b"),
+    (["--use", "a", "--use", "b"], "b a b"),
+    (["--use", "b,a"], "a a b"),
+    (["--use", "d"], "cwd c c"),
+])
+def test_cmdline_use(tmp_path, args, expected):
+    top, cwd = tmp_path / "top", tmp_path / "cwd"
+    top.mkdir()
+    cwd.mkdir()
+    write_config(top, "echo '{x} {y} {z}' > '{o}'", "x: c", "y: c", "z: c")
+    (top / "a.yaml").write_text("x: a\ny: a\n")
+    (top / "b.yaml").write_text("x: b\nz: b\n")
+    (top / "d.yaml").write_text("x: top\n")
+    (cwd / "d.yaml").write_text("x: cwd\n")
+    r = run_arubaito(*args, "../top/c", env=None, cwd=cwd)
+    assert r.returncode == 0, r.stdout
+    assert (top / "out.txt.gz").read_text() == f"{expected}\n"

@@ -1,0 +1,5 @@
+# Run steps on the local machine. Use with --use local, which makes these
+# settings win over those of the configuration file.
+execute_cmd: '{script_file}'
+execute_copy_inputs: False
+execute_copy_outputs: False

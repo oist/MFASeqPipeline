@@ -51,6 +51,10 @@ parser.add_argument("--verbose", default=False, action='store_true',
                     help="more extensive logging")
 parser.add_argument("--steps", type=lambda s: s.split(","),
                     help="comma-separated list of steps to run")
+parser.add_argument("--use", action="append", default=[], type=lambda s: s.split(","),
+                    metavar="CONFIG[,CONFIG...]",
+                    help="load these configuration files on top of the config file, "
+                         "e.g. --use local or --use slurm (may be repeated)")
 parser.add_argument("config",
                     help="config file in YAML format")
 parser.add_argument("targets", nargs="*", metavar="target_group",
@@ -96,9 +100,10 @@ class Config:
         # The command-line cfg overrides, set by apply_settings()
         self.cmdline = None
 
-    # Load configuration file name, the one given on the command line
-    def load(self, name):
-        self.files = Config.load_file(name)
+    # Load configuration file name, the one given on the command line, and the
+    # files given with --use, see load_file()
+    def load(self, name, uses=()):
+        self.files = Config.load_file(name, uses=uses)
 
     # Split the command-line arguments targets_or_settings into actual targets and
     # KEY=VALUE settings. Put the settings and steps (from --steps) into cmdline,
@@ -168,15 +173,20 @@ class Config:
     # files it uses, directly or indirectly, by placing a file with the same
     # name next to it. The file given on the command line (loading is empty) is
     # a path relative to the current directory, or else a file in PIPELINES_DIR.
+    #
+    # uses lists the files given with --use. They are searched in the current
+    # directory, then like entries of the file's own "use". They are merged on
+    # top of the file, i.e. win over it, and later entries win over earlier ones.
+    # first_dirs are searched before the usual search path.
     @staticmethod
-    def load_file(name, loading=()):
+    def load_file(name, loading=(), uses=(), first_dirs=()):
         # Turn config name into a filename
         file_name = f"{name}.yaml" if not name.endswith(".yaml") else name
         name = name if not name.endswith(".yaml") else name[0:-5]
         # Locate file on search path
         user_dirs = [ os.path.dirname(f) or "." for _, f in loading ] if loading else [ "." ]
         search_path = []
-        for dir in user_dirs + [ Config.PIPELINES_DIR ]:
+        for dir in list(first_dirs) + user_dirs + [ Config.PIPELINES_DIR ]:
             if dir not in search_path:
                 search_path.append(dir)
         file_path = None
@@ -214,6 +224,9 @@ class Config:
                 base = Config.load_file(base_name, loading)
                 base.update(cfg)
                 cfg = base
+        # Merge the files given with --use on top, the last one wins
+        for use_name in uses:
+            cfg.update(Config.load_file(use_name, loading, first_dirs=[ "." ]))
         return cfg
 
     # Return the value of a boolean setting, which must be True or False
@@ -936,7 +949,7 @@ def main():
         signal.signal(signal.SIGINT, handle_sigint)
 
         config = Config()
-        config.load(ARGS.config)
+        config.load(ARGS.config, [ u for us in ARGS.use for u in us if u ])
         # The parser puts targets and settings together into ARGS.targets
         ARGS.targets = config.apply_settings(ARGS.targets, ARGS.steps)
         ARGS.settings = []

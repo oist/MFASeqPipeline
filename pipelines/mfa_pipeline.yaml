@@ -1,3 +1,5 @@
+# Submit steps to Slurm by default, see slurm.yaml. Run locally with --use local.
+use: slurm
 project: ProjectName
 tmp_base_dir: /tmp
 project_dir: '{base_dir}/{project}'
@@ -81,9 +83,6 @@ abundance_plot_cmd: |
 velocity_oscillation_file: '{out_dir}/{sample}.osc.{velocity_oscillation_model}.tab'
 target_label: '{sample}'
 shell: /bin/bash
-execute_cmd: srun -p '{step_partition}' --job-name='{target_label}.{step}{log_label}' --mem={step_memory_gb}G --time={step_time} -c {step_cores} {script_file}
-execute_copy_inputs: False
-execute_copy_outputs: True
 step_partition: '{partition_default}'
 step_cores: '{cores}'
 step_memory_gb: '{memory_default_gb}'
