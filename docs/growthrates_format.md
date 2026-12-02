@@ -22,4 +22,6 @@ exponential_sample_2	0.693
 The value is looked up when a step runs, through the variable
 `growthrate_perhour`, which is defined as a shell command:
 `$(awk -F'\t' '$1 == "{sample}" { print $2 }' '{growthrates_file}')`.
-To skip the file, set `growthrate_perhour` directly, e.g. per target.
+To skip the file, set `growthrate_perhour` directly, e.g. per target. When
+inputs are copied (`--use slurm_copyio`), also set `growthrates_file: ''`,
+since the steps list the file as an input and copying a missing file fails.

@@ -88,7 +88,7 @@ project file.
 | `genome_circular` | `True` | Whether chromosomes are circular (`True` or `False`) |
 | `sample`, `reference` | — | Sample name and its reference sample; set per target |
 | `growthrate_perhour` | looked up in `growthrates_file` | Growth rate of a growing sample in 1/hour, for velogp; can be set per target instead |
-| `growthrates_file` | `{meta_dir}/growthrates.tab` | Growth rates of the samples ([format](growthrates_format.md)); optional if `growthrate_perhour` is set per target |
+| `growthrates_file` | `{meta_dir}/growthrates.tab` | Growth rates of the samples ([format](growthrates_format.md)); optional if `growthrate_perhour` is set per target. If the file doesn't exist, set it to `''` when copying inputs (`--use slurm_copyio`) |
 | `windowsize` | `10k` | Window size for abundances (`k` = ×1000) |
 | `mapping_quality` | `20` | Minimum mapping quality used for abundances and mappability |
 | `partition_default` | `compute` | Slurm partition steps are submitted to |
