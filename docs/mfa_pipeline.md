@@ -52,7 +52,7 @@ targets:
   growing:
     - sample: exp
       reference: stat
-      steps: [ map, fastqc, mapstats, mappability, abundance, abundance_plot, velogp ]
+      steps: [ map, mapstats, mappability, abundance, abundance_plot, velogp ]
 ```
 
 velogp looks up the replication origins in `genome.gff`, by default all
@@ -89,7 +89,7 @@ To run on a Slurm cluster, drop the `execute_cmd` and
 | `cores`, `memory_*_gb`, `time_default` | `32`, …, `1-0` | Resources requested per step, see [Resources](arubaito.md#resources) |
 | `execute_cmd` | `srun -p '{step_partition}' …` | Executor; `'{script_file}'` runs steps locally |
 | `execute_copy_outputs` | `True` | Write outputs to `tmp_dir` first, then copy them to their final place |
-| `steps` | `genome_index` … `velogp` | Default step list: `genome_index`, `map`, `fastqc`, `mapstats`, `mappability`, `abundance`, `velogp` |
+| `steps` | `genome_index` … `velogp` | Default step list: `genome_index`, `map`, `mapstats`, `mappability`, `abundance`, `velogp` |
 
 ## Steps
 
@@ -126,7 +126,9 @@ Maps read pairs with `bwa mem`, then sorts and indexes the alignments with
 ### fastqc
 
 Runs [FastQC](https://www.bioinformatics.babraham.ac.uk/projects/fastqc/)
-quality control on the mapped reads.
+quality control on the mapped reads. Optional: not among the default steps.
+Needs FastQC, which only the conda environment `env-withr.yaml` contains, not
+`env.yaml`.
 
 * **Input** `bam_file`.
 * **Output** `fastqc_html_file` (`{sample}_fastqc.html`): FastQC HTML report.

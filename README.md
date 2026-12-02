@@ -30,8 +30,9 @@ small YAML file that names the samples and the steps to run for each. See [docs/
 MFASeqPipeline is installed with pip into a conda environment, which provides
 the external tools the pipelines use (bwa, samtools, sra-tools, Subread,
 PyTorch, gnuplot, …). First download the environment file and create and
-activate the environment (to also run the outdated `velocity_oscillation` step,
-which needs R, use `env-withr.yaml` instead of `env.yaml`):
+activate the environment (to also run the optional `fastqc` step, which needs
+FastQC, or the outdated `velocity_oscillation` step, which needs R, use
+`env-withr.yaml` instead of `env.yaml`):
 
 ```bash
 curl -O https://raw.githubusercontent.com/oist/MFASeqPipeline/latest-release/env.yaml
@@ -152,13 +153,13 @@ targets:
       steps: [ genome_index ]
   stationary:
     override:
-      steps: [ map, fastqc, mapstats, mappability ]
+      steps: [ map, mapstats, mappability ]
     targets:
       - sample: stat1
       - sample: stat2
   exponential:
     override:
-      steps: [ map, fastqc, mapstats, mappability, abundance, velogp ]
+      steps: [ map, mapstats, mappability, abundance, velogp ]
     targets:
       - sample: exp1
         reference: stat1

@@ -91,7 +91,6 @@ step_time: '{time_default}'
 steps:
   - genome_index
   - map
-  - fastqc
   - mapstats
   - mappability
   - abundance
