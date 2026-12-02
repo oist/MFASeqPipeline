@@ -29,7 +29,6 @@ paired-end FASTQ files:
 /data/genome.gff
 /data/myproject/fastq/stat_r1.fastq.gz   /data/myproject/fastq/stat_r2.fastq.gz
 /data/myproject/fastq/exp_r1.fastq.gz    /data/myproject/fastq/exp_r2.fastq.gz
-/data/myproject/meta/growthrates.tab     # see growthrates_format.md
 ```
 
 Create `myproject.yaml`:
@@ -51,8 +50,13 @@ targets:
   growing:
     - sample: exp
       reference: stat
+      growthrate_perhour: 1.386     # exponential growth rate, in 1/hour
       steps: [ map, mapstats, mappability, abundance, velogp ]
 ```
+
+velogp needs each growing sample's growth rate, set here with
+`growthrate_perhour`. With many samples, list them in a file instead (see
+[growthrates_format.md](growthrates_format.md)).
 
 velogp looks up the replication origins in `genome.gff`, by default all
 features of type `origin_of_replication`. Set `origins` to select them by name
