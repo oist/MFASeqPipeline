@@ -8,13 +8,13 @@ channels:
 dependencies:
   - cxx-compiler
   - ninja
-  - python=3
-  - samtools
+  - python>=3.10
+  - samtools>=1.4
   - pyyaml
   - pysam
   - biopython
   - bcbio-gff
-  - pytorch
+  - pytorch>=2.5
   - numpy
   - pandas
   - scipy
@@ -33,8 +33,8 @@ dependencies:
   - r-ggpubr
   - git-lfs
   - bwa
-  - subread
+  - subread>=2.0.2
   - fastqc
-  - sra-tools=3.1
+  - sra-tools>=3.1
   - entrez-direct
   - gnuplot
