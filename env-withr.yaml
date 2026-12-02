@@ -1,0 +1,40 @@
+# Conda environment that also contains R and the R packages the outdated
+# velocity_oscillation step of mfa_pipeline needs. env.yaml has only what the other steps need.
+name: mfa_pipeline
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - cxx-compiler
+  - ninja
+  - python=3
+  - samtools
+  - pyyaml
+  - pysam
+  - biopython
+  - bcbio-gff
+  - pytorch
+  - numpy
+  - pandas
+  - scipy
+  - matplotlib
+  - intervaltree
+  - recordclass
+  - wrapt
+  - regex
+  - progress
+  - r-base
+  - r-this.path
+  - r-data.table
+  - r-ggplot2
+  - r-tidyr
+  - r-statmod
+  - r-ggpubr
+  - git-lfs
+  - bwa
+  - subread
+  - fastqc
+  - sra-tools=3.1
+  - entrez-direct
+  - gnuplot

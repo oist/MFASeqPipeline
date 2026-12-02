@@ -294,7 +294,7 @@ conda environment at the top level.
 | `sra_pipeline.yaml`, `sra_se_pipeline.yaml` | SRA download via `prefetch` + `fastq-dump` (`sra`, `fastq` steps) |
 | `sra_pipeline2.yaml`, `sra_se_pipeline2.yaml` | `fastq` step using `fasterq-dump` directly; `accession` may be comma-separated |
 | `examples/example_dataset.yaml` | template for a project config with targets (not installed by pip) |
-| `env.yaml` | conda environment |
+| `env.yaml`, `env-withr.yaml` | conda environment; the latter adds R for the outdated `velocity_oscillation` step |
 
 Helper programs live in `pipelines/steps/` (`abundance.py`, `mappability.py`,
 `mapping_statistics.py`, R scripts) and the git submodule `pipelines/steps/velogp`.

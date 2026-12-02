@@ -185,7 +185,8 @@ windows separately. The plot is set by `abundance_plot_cmd`.
 
 ### velocity_oscillation
 
-**Outdated**: use [velogp](#velogp) instead.
+**Outdated**: use [velogp](#velogp) instead. Needs R, which only the conda
+environment `env-withr.yaml` contains, not `env.yaml`.
 
 Fits a model of replication fork speed to the abundance ratio. The model has
 constant or oscillating speed, with or without diffusion. It assumes a
