@@ -89,9 +89,12 @@ the `arubaito` command, for example:
 /path/to/MFASeqPipeline/arubaito.py myproject genome stationary exponential
 ```
 
-If you download the repository as an archive instead of cloning it, the archive
-does not contain VeloGP; download [VeloGP](https://github.com/oist/VeloGP) as
-well and put it into `MFASeqPipeline/pipelines/steps/velogp`.
+If you download an archive instead of cloning, use the asset
+`MFASeqPipeline-<version>.tar.gz` of a
+[release](https://github.com/oist/MFASeqPipeline/releases), which contains
+VeloGP. The archives GitHub generates ("Download ZIP" and the "Source code"
+links) do not; with those, download [VeloGP](https://github.com/oist/VeloGP)
+as well and put it into `MFASeqPipeline/pipelines/steps/velogp`.
 
 To get the `arubaito` command while still using the files in the checkout (e.g.
 to modify the pipelines), install the checkout in editable mode:
