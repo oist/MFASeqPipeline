@@ -33,8 +33,9 @@ gff_file: /path/to/reference/genome_file.gff
 windowsize: 10k
 # Command used to run individual steps, and whether to copy inputs and outputs.
 # local (see use above) sets these to run steps locally without copying, slurm to
-# submit them with srun and copy outputs. To customize them, set execute_cmd,
-# execute_copy_inputs and execute_copy_outputs here.
+# submit them with srun and copy outputs, slurm_nocopy to copy nothing, and
+# slurm_copyio to copy inputs and outputs (see the explanation below). To
+# customize them, set execute_cmd, execute_copy_inputs and execute_copy_outputs here.
 # When running on a cluster, it may be that not all storage is accessible from the
 # cluster nodes, or that only accessible read-only. In the case of read-only data,
 # set execute_copy_outputs to true to have jobs create output files within tmp_dir

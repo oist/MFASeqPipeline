@@ -332,3 +332,14 @@ reuse copies that already exist.
 
 For local runs, set `execute_copy_outputs: False`, which saves the copying.
 `local.yaml` does this (see [The executor](#the-executor)).
+
+Besides `slurm`, which copies only outputs, `pipelines/` contains two variants
+of it that differ only in what they copy:
+
+| File | Copies | For clusters whose compute nodes |
+|---|---|---|
+| `slurm` | outputs | can read the input data but not write the results |
+| `slurm_nocopy` | nothing | can read the input data and write the results |
+| `slurm_copyio` | inputs and outputs | can access neither the input data nor the results |
+
+Select one with e.g. `--use slurm_nocopy`.

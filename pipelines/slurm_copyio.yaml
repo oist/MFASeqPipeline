@@ -1,0 +1,7 @@
+# Like slurm, but also copies the inputs to tmp_dir: steps read and write only
+# there. For clusters whose compute nodes cannot access the input data or the
+# results storage at all. tmp_dir must still be accessible both here and on the
+# compute nodes. Use with --use slurm_copyio.
+use: slurm
+execute_copy_inputs: True
+execute_copy_outputs: True

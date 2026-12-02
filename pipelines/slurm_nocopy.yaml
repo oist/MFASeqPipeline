@@ -1,0 +1,6 @@
+# Like slurm, but copies nothing: steps read their inputs and write their
+# outputs in place. For clusters whose compute nodes can write to the results
+# storage. Use with --use slurm_nocopy.
+use: slurm
+execute_copy_inputs: False
+execute_copy_outputs: False
