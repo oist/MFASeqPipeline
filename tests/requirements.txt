@@ -7,9 +7,3 @@ pyyaml
 pysam
 numpy
 intervaltree
-# pyngstuff (pipelines/steps/ext/pyngstuff), imported by abundance.py
-wrapt
-recordclass
-regex
-progress
-sortedcontainers

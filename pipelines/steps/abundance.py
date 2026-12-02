@@ -9,8 +9,43 @@ import numpy as np
 import pysam
 from intervaltree import IntervalTree, Interval
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "ext", "pyngstuff"))
-import pyngstuff
+# Yield the concordant mate pairs among reads, which must be sorted by
+# coordinate, as (forward, reverse) tuples. Reads that are unmapped, secondary
+# or supplementary, whose mate is unmapped, or that are not flagged as properly
+# paired are skipped, and so are pairs whose mates have the same orientation or
+# point away from each other (<-- -->). Mates that are still missing their
+# partner at the end of a sequence are skipped with a warning.
+def read_pairs(reads):
+    # Reads waiting for their mate, by the mate's (name, sequence id, position)
+    unmatched = {}
+    reference_id = reference_name = None
+
+    def end_of_sequence():
+        if unmatched:
+            print(f"WARNING: {len(unmatched)} incomplete concordant mate pairs left "
+                  f"at the end of {reference_name}, skipping", file=sys.stderr)
+            unmatched.clear()
+
+    for read in reads:
+        if read.reference_id != reference_id:
+            end_of_sequence()
+            reference_id, reference_name = read.reference_id, read.reference_name
+        if (read.is_unmapped or read.is_secondary or read.is_supplementary or
+                read.mate_is_unmapped or not read.is_proper_pair or
+                read.reference_name != read.next_reference_name):
+            continue
+        mate = unmatched.pop((read.query_name, read.reference_id, read.reference_start), None)
+        if mate is None:
+            unmatched[(read.query_name, read.next_reference_id, read.next_reference_start)] = read
+            continue
+        # mate comes first in the file. Skip pairs with the same orientation, and
+        # pairs whose reverse mate lies completely left of the forward mate
+        if mate.is_reverse == read.is_reverse:
+            continue
+        if mate.is_reverse and mate.reference_end <= read.reference_start:
+            continue
+        yield (read, mate) if mate.is_reverse else (mate, read)
+    end_of_sequence()
 
 class Coverage:
     def __init__(self, length : int):
@@ -196,14 +231,13 @@ def read_bam(bamfile, is_paired, mapq):
         # Scan read pairs
         if is_paired:
             # Scan read pairs, mark whole fragment as covered
-            pairs = pyngstuff.read_pair_iterator(bam)
-            for pair in pairs:
-                if (pair.forward.mapping_quality < mapq) or (pair.reverse.mapping_quality < mapq):
+            for forward, reverse in read_pairs(bam):
+                if (forward.mapping_quality < mapq) or (reverse.mapping_quality < mapq):
                     continue
-                if pair.forward.reference_start >= pair.reverse.reference_end:
+                if forward.reference_start >= reverse.reference_end:
                     continue
-                cov[pair.forward.reference_name].fragment_inclusive(
-                    start=pair.forward.reference_start, end=pair.reverse.reference_end - 1)
+                cov[forward.reference_name].fragment_inclusive(
+                    start=forward.reference_start, end=reverse.reference_end - 1)
         else:
             # Scan single reads, mark only the read as covered
             for read in bam:

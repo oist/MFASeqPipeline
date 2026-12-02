@@ -34,5 +34,4 @@ mfaseq_pipeline = ["env.yaml", "env-full.yaml", "pipelines/*.yaml", "pipelines/s
 
 [tool.setuptools.exclude-package-data]
 mfaseq_pipeline = ["pipelines/steps/**/.git", "pipelines/steps/**/__pycache__/*", "pipelines/steps/**/*.pyc",
-                   "pipelines/steps/velogp/notebooks/*", "pipelines/steps/velogp/tests/*",
-                   "pipelines/steps/ext/pyngstuff/tests/*"]
+                   "pipelines/steps/velogp/notebooks/*", "pipelines/steps/velogp/tests/*"]
