@@ -16,8 +16,9 @@ dependencies:
   - pysam
   - biopython
   - bcbio-gff
-  # CPU build: VeloGP does not use the GPU, and the CUDA build is several GB larger
-  - pytorch>=2.5=cpu_*
+  # CPU build with OpenBLAS: VeloGP does not use the GPU, the CUDA build is
+  # several GB larger, and the MKL build adds about 140 MB of downloads
+  - pytorch>=2.5=cpu_generic*
   - numpy
   - pandas
   - scipy
