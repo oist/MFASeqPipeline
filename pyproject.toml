@@ -18,8 +18,8 @@ arubaito = "mfaseq_pipeline.arubaito:main"
 mfaseq_mappability = "mfaseq_pipeline.cli:mappability"
 mfaseq_mapstats = "mfaseq_pipeline.cli:mapstats"
 mfaseq_abundance = "mfaseq_pipeline.cli:abundance"
-velogp = "mfaseq_pipeline.cli:velogp"
-velomix = "mfaseq_pipeline.cli:velomix"
+mfaseq_velogp = "mfaseq_pipeline.cli:velogp"
+mfaseq_velomix = "mfaseq_pipeline.cli:velomix"
 
 # The repository root is the package: the engine (arubaito.py), env*.yaml and pipelines/
 # (the pipeline YAML files and their helper scripts in pipelines/steps/) are

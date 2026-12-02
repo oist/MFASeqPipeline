@@ -60,8 +60,8 @@ directory. Run `arubaito` from the directory that contains your project file.
 
 The helper scripts the pipelines run can also be used on their own, as the
 commands `mfaseq_mappability`, `mfaseq_mapstats` and `mfaseq_abundance`, and
-the bundled VeloGP as `velogp` and `velomix`. Each command lists its options
-with `--help`.
+the bundled VeloGP as `mfaseq_velogp` and `mfaseq_velomix`. Each command lists
+its options with `--help`.
 
 ### Alternative: running from a clone without installing
 
