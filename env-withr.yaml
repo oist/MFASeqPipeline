@@ -1,6 +1,7 @@
-# Conda environment that also contains FastQC and R with the R packages, which
-# the optional fastqc step and the outdated velocity_oscillation step of
-# mfa_pipeline need. env.yaml has only what the other steps need.
+# Conda environment that also contains FastQC, gnuplot, and R with the R
+# packages, which the optional fastqc and abundance_plot steps and the outdated
+# velocity_oscillation step of mfa_pipeline need. env.yaml has only what the
+# other steps need.
 name: mfa_pipeline
 channels:
   - conda-forge

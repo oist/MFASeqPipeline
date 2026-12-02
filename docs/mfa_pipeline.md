@@ -52,7 +52,7 @@ targets:
   growing:
     - sample: exp
       reference: stat
-      steps: [ map, mapstats, mappability, abundance, abundance_plot, velogp ]
+      steps: [ map, mapstats, mappability, abundance, velogp ]
 ```
 
 velogp looks up the replication origins in `genome.gff`, by default all
@@ -180,7 +180,9 @@ only the `sample_*` columns are filled. It also switches `velogp` and
 ### abundance_plot
 
 Plots the abundance profile with gnuplot, showing well and badly mappable
-windows separately. The plot is set by `abundance_plot_cmd`.
+windows separately. The plot is set by `abundance_plot_cmd`. Optional: not
+among the default steps. Needs gnuplot, which only the conda environment
+`env-withr.yaml` contains, not `env.yaml`.
 
 * **Input** `abundance_file`.
 * **Output** `abundance_plot` (`{sample}.abd.w{windowsize}bp.pdf`): PDF.

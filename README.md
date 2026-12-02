@@ -29,10 +29,10 @@ small YAML file that names the samples and the steps to run for each. See [docs/
 
 MFASeqPipeline is installed with pip into a conda environment, which provides
 the external tools the pipelines use (bwa, samtools, sra-tools, Subread,
-PyTorch, gnuplot, …). First download the environment file and create and
-activate the environment (to also run the optional `fastqc` step, which needs
-FastQC, or the outdated `velocity_oscillation` step, which needs R, use
-`env-withr.yaml` instead of `env.yaml`):
+PyTorch, …). First download the environment file and create and
+activate the environment (to also run the optional `fastqc` and `abundance_plot`
+steps, which need FastQC and gnuplot, or the outdated `velocity_oscillation`
+step, which needs R, use `env-withr.yaml` instead of `env.yaml`):
 
 ```bash
 curl -O https://raw.githubusercontent.com/oist/MFASeqPipeline/latest-release/env.yaml
