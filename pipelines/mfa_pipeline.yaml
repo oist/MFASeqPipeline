@@ -60,8 +60,7 @@ memory_sort_gb: 16
 memory_default_gb: 16
 time_default: '1-0'
 # Read by the default growthrate_perhour, and therefore an input of the steps
-# that use it. Set to '' when growthrate_perhour is set otherwise and the file
-# does not exist, if inputs are copied (execute_copy_inputs).
+# that use it. Set to '' when growthrate_perhour is set otherwise.
 growthrates_file: '{meta_dir}/growthrates.tab'
 growthrate_perhour: $(awk -F'\t' '$1 == "{sample}" {{ print $2 }}' '{growthrates_file}')
 log_file: '{out_dir}/{target_label}.{step}{log_label}.log'

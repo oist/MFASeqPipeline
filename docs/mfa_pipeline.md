@@ -40,6 +40,7 @@ use:
 project: myproject
 base_dir: /data                 # project_dir = {base_dir}/{project}
 cores: 4
+growthrates_file: ''            # no growth rate file, growthrate_perhour is set per target
 targets:
   genome:
     - target_label: genome
@@ -55,8 +56,8 @@ targets:
 ```
 
 velogp needs each growing sample's growth rate, set here with
-`growthrate_perhour`. With many samples, list them in a file instead (see
-[growthrates_format.md](growthrates_format.md)).
+`growthrate_perhour`. With many samples, list them in a file instead, and drop
+the `growthrates_file` line (see [growthrates_format.md](growthrates_format.md)).
 
 velogp looks up the replication origins in `genome.gff`, by default all
 features of type `origin_of_replication`. Set `origins` to select them by name
@@ -88,7 +89,7 @@ project file.
 | `genome_circular` | `True` | Whether chromosomes are circular (`True` or `False`) |
 | `sample`, `reference` | — | Sample name and its reference sample; set per target |
 | `growthrate_perhour` | looked up in `growthrates_file` | Growth rate of a growing sample in 1/hour, for velogp; can be set per target instead |
-| `growthrates_file` | `{meta_dir}/growthrates.tab` | Growth rates of the samples ([format](growthrates_format.md)); optional if `growthrate_perhour` is set per target. If the file doesn't exist, set it to `''` when copying inputs (`--use slurm_copyio`) |
+| `growthrates_file` | `{meta_dir}/growthrates.tab` | Growth rates of the samples ([format](growthrates_format.md)). Alternatively, set `growthrate_perhour` per target, and `growthrates_file` to `''` |
 | `windowsize` | `10k` | Window size for abundances (`k` = ×1000) |
 | `mapping_quality` | `20` | Minimum mapping quality used for abundances and mappability |
 | `partition_default` | `compute` | Slurm partition steps are submitted to |

@@ -138,6 +138,7 @@ use:
 project: myproject
 base_dir: /data                 # project directory is {base_dir}/{project}
 cores: 4                        # cores per step
+growthrates_file: ''            # no growth rate file, growthrate_perhour is set per target
 targets:
   genome:
     - target_label: genome
@@ -161,8 +162,8 @@ targets:
 ```
 
 velogp needs each growing sample's growth rate, set here with
-`growthrate_perhour`. With many samples, list them in a file instead (see
-[docs/growthrates_format.md](docs/growthrates_format.md)).
+`growthrate_perhour`. With many samples, list them in a file instead, and drop
+the `growthrates_file` line (see [docs/growthrates_format.md](docs/growthrates_format.md)).
 
 velogp looks up the replication origins in `genome.gff`, by default all
 features of type `origin_of_replication`. Set `origins` to select them by name
