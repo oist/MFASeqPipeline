@@ -15,9 +15,9 @@ Homepage = "https://github.com/oist/MFASeqPipeline"
 
 [project.scripts]
 arubaito = "mfaseq_pipeline.arubaito:main"
-mfaseqpipeline_mappability = "mfaseq_pipeline.cli:mappability"
-mfaseqpipeline_mapstats = "mfaseq_pipeline.cli:mapstats"
-mfaseqpipeline_abundance = "mfaseq_pipeline.cli:abundance"
+mfaseq_mappability = "mfaseq_pipeline.cli:mappability"
+mfaseq_mapstats = "mfaseq_pipeline.cli:mapstats"
+mfaseq_abundance = "mfaseq_pipeline.cli:abundance"
 velogp = "mfaseq_pipeline.cli:velogp"
 velomix = "mfaseq_pipeline.cli:velomix"
 
