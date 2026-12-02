@@ -364,3 +364,27 @@ def test_schema_errors(tmp_path, config, args, message):
     assert r.returncode == 1
     assert f"ERROR: {message}\n" in r.stdout
     assert not (tmp_path / "out.txt").exists()
+
+
+
+# A file used by m, where c uses b uses m, is searched in c's directory first,
+# then b's, then m's, so c can override it; the current directory is not searched
+
+def test_use_searches_directories_of_using_files(tmp_path):
+    top, sub, cwd = tmp_path / "top", tmp_path / "top" / "sub", tmp_path / "cwd"
+    sub.mkdir(parents=True)
+    cwd.mkdir()
+    write_config(top, "echo '{x}' > '{o}'", "use: sub/b")
+    (sub / "b.yaml").write_text("use: m\n")
+    (sub / "m.yaml").write_text("use: d\n")
+    (sub / "d.yaml").write_text("x: sub\n")
+    (cwd / "m.yaml").write_text("x: cwd\n")
+    r = run_arubaito("../top/c", env=None, cwd=cwd)
+    assert r.returncode == 0
+    assert (top / "out.txt.gz").read_text() == "sub\n"
+    # A d next to c overrides the one next to m
+    (top / "out.txt.gz").unlink()
+    (top / "d.yaml").write_text("x: top\n")
+    r = run_arubaito("../top/c", env=None, cwd=cwd)
+    assert r.returncode == 0
+    assert (top / "out.txt.gz").read_text() == "top\n"

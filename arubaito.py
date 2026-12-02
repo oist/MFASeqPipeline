@@ -80,8 +80,9 @@ ARGS = None
 # main() creates. The static methods look up and expand variables in a context,
 # e.g. the configuration of a job or a step.
 class Config:
-    # Directories searched for configuration files
-    SEARCH_PATH = [ "./", os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines") ]
+    # The directory that contains the pipelines, searched for configuration
+    # files after the directories of the files that use them, see load_file()
+    PIPELINES_DIR = os.path.join(os.path.dirname(os.path.realpath(__file__)), "pipelines")
 
     # The single instance
     instance = None
@@ -160,21 +161,32 @@ class Config:
     # configuration.
     #
     # loading lists the files whose loading is in progress, i.e. the chain of "use"
-    # entries that led to this file. It is used to detect circular "use" entries.
+    # entries that led to this file. It is used to detect circular "use" entries,
+    # and determines where the file is searched: if A uses B, which uses C, then
+    # a file used by C is searched in A's directory, then B's, then C's, and
+    # finally in PIPELINES_DIR. A file can thus override any file used by the
+    # files it uses, directly or indirectly, by placing a file with the same
+    # name next to it. The file given on the command line (loading is empty) is
+    # a path relative to the current directory, or else a file in PIPELINES_DIR.
     @staticmethod
     def load_file(name, loading=()):
         # Turn config name into a filename
         file_name = f"{name}.yaml" if not name.endswith(".yaml") else name
         name = name if not name.endswith(".yaml") else name[0:-5]
         # Locate file on search path
+        user_dirs = [ os.path.dirname(f) or "." for _, f in loading ] if loading else [ "." ]
+        search_path = []
+        for dir in user_dirs + [ Config.PIPELINES_DIR ]:
+            if dir not in search_path:
+                search_path.append(dir)
         file_path = None
-        for dir in Config.SEARCH_PATH:
+        for dir in search_path:
             candidate = os.path.join(dir, file_name)
             if os.path.exists(candidate):
                 file_path = candidate
                 break
         if file_path is None:
-            raise ConfigurationError(f"unable to locate configuration file {file_name}")
+            raise ConfigurationError(f"unable to locate configuration file {file_name} in {', '.join(search_path)}")
         # Refuse to load a file that (indirectly) uses itself
         real_path = os.path.realpath(file_path)
         if real_path in [ p for p, _ in loading ]:

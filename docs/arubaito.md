@@ -132,9 +132,16 @@ use:
   - mfa_pipeline
 ```
 
-* Files are looked up in the current directory first, then in the directory
-  `pipelines/` next to `arubaito.py`, which contains all pipelines. When
-  MFASeqPipeline is installed with pip, that is inside the installed package.
+* A used file is looked up in the directory of the file that uses it, then in
+  the directory `pipelines/` next to `arubaito.py`, which contains all
+  pipelines. When MFASeqPipeline is installed with pip, that is inside the
+  installed package. The current directory is not searched.
+* If `a.yaml` uses `b`, which uses `c`, then a file used by `c` is looked up in
+  `a.yaml`'s directory first, then `b.yaml`'s, then `c.yaml`'s, and finally in
+  `pipelines/`. So placing e.g. a modified copy of `refseq_pipeline.yaml` next
+  to your project file replaces it for the pipelines your project uses.
+* The configuration named on the command line is a path relative to the
+  current directory (`.yaml` may be omitted), or else a file in `pipelines/`.
 * The including file wins over the files it uses, and **earlier entries in the
   list win over later ones**. Above, `refseq_pipeline`'s `genome_file` replaces
   `mfa_pipeline`'s.
