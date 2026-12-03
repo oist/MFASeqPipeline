@@ -13,6 +13,10 @@ import signal
 import threading
 from collections import ChainMap
 
+# lib/ holds the Python modules shared by arubaito and the mfaseq_* commands
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
+from package_version import package_version
+
 # Exceptions
 class ArgumentError(Exception):
     pass
@@ -32,6 +36,7 @@ parser = argparse.ArgumentParser(
     prog="arubaito",
     description="Run workflows defined in YAML configuration files")
 
+parser.add_argument("--version", action="version", version=f"%(prog)s {package_version()}")
 parser.add_argument("--list-targets", default=False, action='store_true',
                     help="list all defined targets")
 parser.add_argument("--jobs", default=1, type=int,

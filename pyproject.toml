@@ -27,7 +27,12 @@ mfaseq_velomix = "mfaseq_pipeline.cli:velomix"
 # and the pipelines their helper scripts, exactly as in a checkout.
 [tool.setuptools]
 package-dir = { "mfaseq_pipeline" = "." }
-packages = ["mfaseq_pipeline"]
+# The folders that only hold package data are listed too, so that setuptools
+# doesn't warn about the .py files in them
+packages = ["mfaseq_pipeline", "mfaseq_pipeline.lib", "mfaseq_pipeline.pipelines", "mfaseq_pipeline.pipelines.steps",
+            "mfaseq_pipeline.pipelines.steps.velogp", "mfaseq_pipeline.pipelines.steps.velogp.docs",
+            "mfaseq_pipeline.pipelines.steps.velogp.docs.images", "mfaseq_pipeline.pipelines.steps.velogp.velogp",
+            "mfaseq_pipeline.pipelines.steps.velogp.velogp.velomix"]
 
 [tool.setuptools.package-data]
 mfaseq_pipeline = ["env.yaml", "env-full.yaml", "pipelines/*.yaml", "pipelines/steps/**/*"]
